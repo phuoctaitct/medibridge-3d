@@ -1,0 +1,943 @@
+import { BILINGUAL_PHRASES } from '../data/phrases';
+import type { Language } from '../types/clinical';
+
+export type SpeakerRole = 'doctor' | 'patient' | 'student_en';
+
+export interface TtsResult {
+  ok: boolean;
+  messageVi: string;
+  messageEn: string;
+  voiceName?: string;
+}
+
+export interface SpeakOptions {
+  sex?: "male" | "female";
+  rate?: number;
+  pitch?: number;
+  role?: SpeakerRole;
+  emotion?: VoiceEmotion;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: () => void;
+}
+
+export interface SpeechQueueItem {
+  text: string;
+  lang: Language;
+  role: SpeakerRole;
+  rate?: number;
+  sex?: 'male' | 'female';
+  emotion?: VoiceEmotion;
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+export interface VoiceAvailability {
+  supported: boolean;
+  viVoice: string | null;
+  enVoice: string | null;
+  totalVoices: number;
+  /** True when the best Vietnamese voice is a neural / online natural voice. */
+  viNatural: boolean;
+  viVoiceCount: number;
+}
+
+export interface SttAdapterStatus {
+  localWebSpeechAvailable: boolean;
+  serverEndpointConfigured: boolean;
+  serverEndpointUrl: string | null;
+}
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || '';
+const MAX_INPUT_LEN = 500;
+
+export function getSpeechAdapterStatus(): SttAdapterStatus {
+  const hasBrowserStt =
+    typeof window !== 'undefined' &&
+    ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+  return {
+    localWebSpeechAvailable: hasBrowserStt,
+    serverEndpointConfigured: Boolean(API_BASE),
+    serverEndpointUrl: API_BASE || null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Human-like voice engine                                            */
+/*  1. Ranks voices: neural "Online (Natural)" > Google > local SAPI.   */
+/*  2. Gives doctor / patient different voices (or pitch if only one).  */
+/*  3. Normalises text so numbers, "7/10", "mg"… are read as words.     */
+/*  4. Splits speech into breath groups with natural pauses, jitter and */
+/*     emotion-driven rate/pitch (pain, anxiety, calm…).                */
+/* ------------------------------------------------------------------ */
+
+export type VoiceEmotion = 'neutral' | 'warm' | 'pain' | 'severe' | 'anxious' | 'calm';
+type VoiceSex = 'male' | 'female';
+
+const FEMALE_NAME = /hoaimy|hoai my|linh|female|\bnu\b|zira|aria|jenny|neerja|heera|swara|sonia|libby|natasha|emma|michelle|ava|samantha|karen|veena/i;
+const MALE_NAME = /namminh|nam minh|\ban\b|male|david|mark|guy|prabhat|ravi|ryan|christopher|eric|andrew|brian|daniel|rishi/i;
+
+function isNaturalVoice(v: SpeechSynthesisVoice): boolean {
+  return /natural|neural|online|premium|enhanced/i.test(v.name) || v.localService === false;
+}
+
+function voiceSex(v: SpeechSynthesisVoice): VoiceSex | null {
+  if (FEMALE_NAME.test(v.name)) return 'female';
+  if (MALE_NAME.test(v.name)) return 'male';
+  return null;
+}
+
+function scoreVoice(v: SpeechSynthesisVoice, lang: Language, wantSex?: VoiceSex): number {
+  const l = v.lang.toLowerCase().replace('_', '-');
+  let s = 0;
+  if (lang === 'vi') {
+    if (!l.startsWith('vi')) return -1;
+    if (l === 'vi-vn') s += 5;
+  } else {
+    if (!l.startsWith('en')) return -1;
+    if (l === 'en-in') s += 30; // Indian English for CTUMP students
+    else if (l === 'en-gb' || l === 'en-us') s += 8;
+  }
+  if (/natural|neural/i.test(v.name)) s += 120;
+  else if (/online/i.test(v.name)) s += 100;
+  else if (/google/i.test(v.name)) s += 60;
+  else if (v.localService === false) s += 50;
+  if (wantSex) {
+    const sx = voiceSex(v);
+    if (sx === wantSex) s += 25;
+    else if (sx && sx !== wantSex) s -= 15;
+  }
+  return s;
+}
+
+function defaultSexForRole(role: SpeakerRole): VoiceSex | undefined {
+  if (role === 'doctor') return 'female';
+  if (role === 'patient') return 'male';
+  return undefined;
+}
+
+function pickBestVoice(
+  voices: SpeechSynthesisVoice[],
+  lang: Language,
+  role: SpeakerRole = 'doctor',
+  sex?: VoiceSex
+): SpeechSynthesisVoice | undefined {
+  const want = sex ?? defaultSexForRole(role);
+  const prefix = lang === 'vi' ? 'vi' : 'en';
+  let best: SpeechSynthesisVoice | undefined;
+  let bestScore = -Infinity;
+  for (const v of voices) {
+    // Eligibility is by language only; the sex preference just ranks voices.
+    // (Previously a lone male "Microsoft An" scored below zero for the doctor
+    // role and was discarded, leaving the doctor silent.)
+    if (!v.lang.toLowerCase().replace('_', '-').startsWith(prefix)) continue;
+    const sc = scoreVoice(v, lang, want);
+    if (sc > bestScore) {
+      best = v;
+      bestScore = sc;
+    }
+  }
+  return best;
+}
+
+export function getVoiceAvailability(): VoiceAvailability {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return { supported: false, viVoice: null, enVoice: null, totalVoices: 0, viNatural: false, viVoiceCount: 0 };
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const vi = pickBestVoice(voices, 'vi', 'doctor');
+  const en = pickBestVoice(voices, 'en', 'student_en');
+  return {
+    supported: true,
+    viVoice: vi ? `${vi.name} (${vi.lang})` : null,
+    enVoice: en ? `${en.name} (${en.lang})` : null,
+    totalVoices: voices.length,
+    viNatural: Boolean(vi && isNaturalVoice(vi)),
+    viVoiceCount: voices.filter((v) => v.lang.toLowerCase().startsWith('vi')).length,
+  };
+}
+
+/* ---------------- Vietnamese / English text normalisation ---------------- */
+
+const VI_DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+
+export function numberToVietnamese(n: number): string {
+  if (!Number.isFinite(n)) return String(n);
+  if (n < 0) return `âm ${numberToVietnamese(-n)}`;
+  if (!Number.isInteger(n)) {
+    const [i, d] = String(n).split('.');
+    return `${numberToVietnamese(Number(i))} phẩy ${d.split('').map((c) => VI_DIGITS[Number(c)]).join(' ')}`;
+  }
+  if (n < 10) return VI_DIGITS[n];
+  if (n < 100) {
+    const t = Math.floor(n / 10);
+    const u = n % 10;
+    const tens = t === 1 ? 'mười' : `${VI_DIGITS[t]} mươi`;
+    if (u === 0) return tens;
+    if (u === 1) return `${tens} ${t === 1 ? 'một' : 'mốt'}`;
+    if (u === 5) return `${tens} lăm`;
+    if (u === 4 && t > 1) return `${tens} tư`;
+    return `${tens} ${VI_DIGITS[u]}`;
+  }
+  if (n < 1000) {
+    const h = Math.floor(n / 100);
+    const r = n % 100;
+    if (r === 0) return `${VI_DIGITS[h]} trăm`;
+    if (r < 10) return `${VI_DIGITS[h]} trăm lẻ ${VI_DIGITS[r]}`;
+    return `${VI_DIGITS[h]} trăm ${numberToVietnamese(r)}`;
+  }
+  if (n < 1_000_000) {
+    const th = Math.floor(n / 1000);
+    const r = n % 1000;
+    if (r === 0) return `${numberToVietnamese(th)} nghìn`;
+    const rest = r < 100 ? `không trăm ${r < 10 ? 'lẻ ' : ''}${numberToVietnamese(r)}` : numberToVietnamese(r);
+    return `${numberToVietnamese(th)} nghìn ${rest}`;
+  }
+  return String(n);
+}
+
+export function normalizeForSpeech(text: string, lang: Language): string {
+  let t = text
+    // drop emoji / pictographs and bracketed technical tags
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/[“”"«»]/g, '')
+    .replace(/\s*·\s*/g, ', ')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\.{3,}|…/g, '… ');
+
+  if (lang === 'vi') {
+    t = t
+      .replace(/\bNRS\b/gi, 'thang điểm đau')
+      .replace(/\bBN\b/g, 'bệnh nhân')
+      .replace(/\bBS\b/g, 'bác sĩ')
+      .replace(/\bSV\b/g, 'sinh viên')
+      .replace(/(\d+)\s*\/\s*10\b/g, (_m, a) => `${numberToVietnamese(Number(a))} trên mười`)
+      .replace(/(\d+)\s*mg\b/gi, (_m, a) => `${numberToVietnamese(Number(a))} mi-li-gam`)
+      .replace(/(\d+)\s*ml\b/gi, (_m, a) => `${numberToVietnamese(Number(a))} mi-li-lít`)
+      .replace(/(\d+)\s*°\s*C?\b/g, (_m, a) => `${numberToVietnamese(Number(a))} độ`)
+      .replace(/(\d+)\s*%/g, (_m, a) => `${numberToVietnamese(Number(a))} phần trăm`)
+      .replace(/\d+([.,]\d+)?/g, (m) => numberToVietnamese(Number(m.replace(',', '.'))))
+      .replace(/\bx\b/gi, 'lần');
+  } else {
+    t = t
+      .replace(/\bNRS\b/g, 'pain score')
+      .replace(/(\d+)\s*\/\s*10\b/g, '$1 out of 10')
+      .replace(/(\d+)\s*mg\b/gi, '$1 milligrams');
+  }
+  return t.replace(/\s{2,}/g, ' ').trim();
+}
+
+/* ---------------- Prosody planner (breath groups + emotion) ---------------- */
+
+interface ProsodyChunk {
+  text: string;
+  rate: number;
+  pitch: number;
+  volume: number;
+  pauseAfterMs: number;
+}
+
+const EMOTION_PROFILE: Record<VoiceEmotion, { rate: number; pitch: number; pause: number; volume: number }> = {
+  neutral: { rate: 1, pitch: 1, pause: 1, volume: 1 },
+  warm: { rate: 0.97, pitch: 1.03, pause: 1.05, volume: 0.95 },
+  calm: { rate: 0.95, pitch: 0.99, pause: 1.15, volume: 0.9 },
+  pain: { rate: 0.88, pitch: 0.95, pause: 1.45, volume: 0.92 },
+  severe: { rate: 0.84, pitch: 0.93, pause: 1.7, volume: 1 },
+  anxious: { rate: 1.06, pitch: 1.06, pause: 0.85, volume: 1 },
+};
+
+const ROLE_PITCH: Record<SpeakerRole, number> = {
+  doctor: 1.02,
+  patient: 0.96,
+  student_en: 1.0,
+};
+
+function jitter(amount: number): number {
+  return 1 + (Math.random() * 2 - 1) * amount;
+}
+
+function planProsody(
+  raw: string,
+  lang: Language,
+  role: SpeakerRole,
+  baseRate: number,
+  emotion: VoiceEmotion,
+  natural: boolean,
+  singleVoiceForBothRoles: boolean
+): ProsodyChunk[] {
+  const text = normalizeForSpeech(raw, lang);
+  if (!text) return [];
+  const prof = EMOTION_PROFILE[emotion];
+  // When only one Vietnamese voice exists, separate doctor & patient by pitch.
+  const rolePitch = singleVoiceForBothRoles ? (role === 'patient' ? 0.9 : 1.08) : ROLE_PITCH[role];
+
+  // Sentences first, then breath groups (commas) only for robotic local voices:
+  // neural voices already phrase naturally and every extra utterance adds latency.
+  const sentences = text.match(/[^.!?…]+[.!?…]*/g) ?? [text];
+  const chunks: ProsodyChunk[] = [];
+  sentences.forEach((sentenceRaw, si) => {
+    const sentence = sentenceRaw.trim();
+    if (!sentence) return;
+    const isQuestion = /\?\s*$/.test(sentence);
+    const isExclaim = /!\s*$/.test(sentence);
+    const isEllipsis = /…\s*$/.test(sentence);
+    const parts = natural
+      ? [sentence]
+      : sentence
+          .split(/(?<=[,;:])\s+/)
+          .reduce<string[]>((acc, p) => {
+            // keep very short fragments ("Dạ,", "Ừm,") attached to the next phrase for flow
+            if (acc.length && acc[acc.length - 1].split(/\s+/).length <= 1) {
+              acc[acc.length - 1] = `${acc[acc.length - 1]} ${p}`;
+            } else acc.push(p);
+            return acc;
+          }, []);
+
+    parts.forEach((part, pi) => {
+      const lastInSentence = pi === parts.length - 1;
+      const lastOverall = lastInSentence && si === sentences.length - 1;
+      let rate = baseRate * prof.rate * jitter(0.025);
+      let pitch = rolePitch * prof.pitch * jitter(0.02);
+      if (isQuestion && lastInSentence) pitch *= 1.05;
+      if (isExclaim) rate *= 1.04;
+      // Speakers slow slightly on the final phrase of a sentence.
+      if (lastInSentence && !natural) rate *= 0.96;
+      const basePause = lastInSentence ? (isEllipsis ? 620 : 300 + Math.random() * 160) : 110 + Math.random() * 90;
+      chunks.push({
+        text: part,
+        rate: Math.min(1.5, Math.max(0.6, rate)),
+        pitch: Math.min(1.6, Math.max(0.6, pitch)),
+        volume: prof.volume,
+        pauseAfterMs: lastOverall ? 0 : Math.round(basePause * prof.pause * (natural ? 0.6 : 1)),
+      });
+    });
+  });
+  return chunks;
+}
+
+/* Keep references to live utterances: Chrome garbage-collects them otherwise and onend never fires. */
+const liveUtterances = new Set<SpeechSynthesisUtterance>();
+
+function speakChunks(
+  chunks: ProsodyChunk[],
+  voice: SpeechSynthesisVoice,
+  isCurrent: () => boolean,
+  handlers: { onStart?: () => void; onDone: () => void; onError?: () => void }
+): void {
+  let started = false;
+  const run = (i: number) => {
+    if (!isCurrent()) return;
+    if (i >= chunks.length) {
+      handlers.onDone();
+      return;
+    }
+    const c = chunks[i];
+    const u = new SpeechSynthesisUtterance(c.text);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = c.rate;
+    u.pitch = c.pitch;
+    u.volume = c.volume;
+    liveUtterances.add(u);
+    u.onstart = () => {
+      if (!started && isCurrent()) {
+        started = true;
+        handlers.onStart?.();
+      }
+    };
+    u.onend = () => {
+      liveUtterances.delete(u);
+      if (!isCurrent()) return;
+      if (c.pauseAfterMs > 0) setTimeout(() => run(i + 1), c.pauseAfterMs);
+      else run(i + 1);
+    };
+    u.onerror = (ev) => {
+      liveUtterances.delete(u);
+      if (!isCurrent()) return;
+      if ((ev as SpeechSynthesisErrorEvent).error === 'interrupted' || (ev as SpeechSynthesisErrorEvent).error === 'canceled') return;
+      if (i === 0) handlers.onError?.();
+      run(i + 1);
+    };
+    window.speechSynthesis.speak(u);
+  };
+  run(0);
+}
+
+export function subscribeVoices(cb: (avail: VoiceAvailability) => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return () => {};
+  }
+  const handler = () => cb(getVoiceAvailability());
+  window.speechSynthesis.addEventListener?.('voiceschanged', handler);
+  handler();
+  return () => {
+    window.speechSynthesis.removeEventListener?.('voiceschanged', handler);
+  };
+}
+
+export function playSoftActivationTone(role: SpeakerRole = 'doctor'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const startFreq = role === 'patient' ? 493.88 : 587.33; // B4 warm vs D5 clear
+    const endFreq = role === 'patient' ? 659.25 : 880.0;
+    osc.frequency.setValueAtTime(startFreq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.05, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.16);
+    setTimeout(() => ctx.close().catch(() => {}), 240);
+  } catch {
+    // Ignore autoplay restrictions
+  }
+}
+
+let activeQueueToken = 0;
+
+function onlyOneVietnameseVoice(voices: SpeechSynthesisVoice[]): boolean {
+  return voices.filter((v) => v.lang.toLowerCase().startsWith('vi')).length <= 1;
+}
+
+function unavailableMessage(lang: Language): TtsResult {
+  return {
+    ok: false,
+    messageVi:
+      lang === 'vi'
+        ? 'Chưa có giọng đọc tiếng Việt (vi-VN). Hãy mở bằng Microsoft Edge để có giọng HoaiMy/NamMinh tự nhiên.'
+        : 'Chưa có giọng đọc tiếng Anh trên thiết bị.',
+    messageEn:
+      lang === 'vi'
+        ? 'No Vietnamese (vi-VN) voice. Open in Microsoft Edge for natural HoaiMy/NamMinh voices.'
+        : 'No English voice available on this device.',
+  };
+}
+
+/**
+ * Speaks one utterance with human-like phrasing: breath-group pauses,
+ * emotion-driven rate/pitch and distinct doctor/patient voices.
+ */
+export function speakText(text: string, lang: Language, options: SpeakOptions = {}): TtsResult {
+  const clean = text.trim().slice(0, 1200);
+  if (!clean) {
+    return { ok: false, messageVi: 'Không có nội dung để đọc.', messageEn: 'No text to read.' };
+  }
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options.onError?.();
+    return {
+      ok: false,
+      messageVi: 'Thiết bị không hỗ trợ phát âm (Web Speech TTS không khả dụng).',
+      messageEn: 'Speech synthesis is unavailable on this device.',
+    };
+  }
+  return speakSequence(
+    [
+      {
+        text: clean,
+        lang,
+        role: options.role ?? 'doctor',
+        sex: options.sex,
+        emotion: options.emotion,
+        rate: options.rate,
+        onStart: options.onStart,
+      },
+    ],
+    options.rate ?? 0.95,
+    options.onEnd,
+    options.onError
+  );
+}
+
+/**
+ * Speaks a natural back-and-forth multi-turn sequence (patient → optional EN
+ * bridge → doctor) with human conversational beats between speakers.
+ */
+export function speakSequence(
+  items: SpeechQueueItem[],
+  baseRate = 0.95,
+  onSequenceEnd?: () => void,
+  onFirstError?: () => void
+): TtsResult {
+  if (!items.length) {
+    return { ok: false, messageVi: 'Không có hội thoại.', messageEn: 'Empty sequence.' };
+  }
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onSequenceEnd?.();
+    return {
+      ok: false,
+      messageVi: 'Thiết bị không hỗ trợ phát âm.',
+      messageEn: 'Speech synthesis unavailable.',
+    };
+  }
+
+  activeQueueToken += 1;
+  const myToken = activeQueueToken;
+  const isCurrent = () => myToken === activeQueueToken;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  // Chrome sometimes stays paused after cancel()
+  synth.resume?.();
+
+  let voices = synth.getVoices();
+  const voicesPending = voices.length === 0;
+  const firstVoice = voicesPending ? undefined : pickBestVoice(voices, items[0].lang, items[0].role, items[0].sex);
+  if (!voicesPending && !firstVoice && items.length === 1) {
+    onFirstError?.();
+    onSequenceEnd?.();
+    return unavailableMessage(items[0].lang);
+  }
+
+  // Chrome drops a speak() issued in the same tick as cancel(); also keep the
+  // engine alive (Chrome's Google voices stop silently after ~15 s).
+  const keepAlive = window.setInterval(() => {
+    if (!isCurrent()) {
+      window.clearInterval(keepAlive);
+      return;
+    }
+    if (synth.paused) synth.resume();
+  }, 4000);
+  const finish = () => {
+    window.clearInterval(keepAlive);
+    onSequenceEnd?.();
+  };
+
+  const runIndex = (idx: number) => {
+    if (!isCurrent()) {
+      window.clearInterval(keepAlive);
+      return;
+    }
+    if (idx >= items.length) {
+      finish();
+      return;
+    }
+    const item = items[idx];
+    const voice = pickBestVoice(voices, item.lang, item.role, item.sex);
+    const single = item.lang === 'vi' && onlyOneVietnameseVoice(voices);
+    const chunks = voice
+      ? planProsody(
+          item.text.slice(0, 1200),
+          item.lang,
+          item.role,
+          item.rate ?? baseRate,
+          item.emotion ?? (item.role === 'doctor' ? 'warm' : 'neutral'),
+          isNaturalVoice(voice),
+          single
+        )
+      : [];
+    if (!voice || !chunks.length) {
+      runIndex(idx + 1);
+      return;
+    }
+    speakChunks(chunks, voice, isCurrent, {
+      onStart: item.onStart,
+      onError: idx === 0 ? onFirstError : undefined,
+      onDone: () => {
+        item.onEnd?.();
+        // A human beat before the other person answers (longer when switching speaker)
+        const next = items[idx + 1];
+        const gap = next && next.role !== item.role ? 520 + Math.random() * 260 : 260;
+        setTimeout(() => runIndex(idx + 1), gap);
+      },
+    });
+  };
+
+  const begin = () => window.setTimeout(() => runIndex(0), 80);
+  if (voicesPending) {
+    // Voices load asynchronously (Edge's neural voices often arrive late).
+    let started = false;
+    const onVoices = () => {
+      if (started) return;
+      started = true;
+      synth.removeEventListener?.('voiceschanged', onVoices);
+      voices = synth.getVoices();
+      if (!voices.length) {
+        onFirstError?.();
+        finish();
+        return;
+      }
+      begin();
+    };
+    synth.addEventListener?.('voiceschanged', onVoices);
+    window.setTimeout(onVoices, 1500);
+    return {
+      ok: true,
+      messageVi: '🔊 Đang tải giọng đọc…',
+      messageEn: '🔊 Loading voices…',
+    };
+  }
+  begin();
+  const natural = firstVoice ? isNaturalVoice(firstVoice) : false;
+  return {
+    ok: Boolean(firstVoice),
+    voiceName: firstVoice ? `${firstVoice.name} (${firstVoice.lang})` : undefined,
+    messageVi: firstVoice
+      ? `🔊 ${firstVoice.name}${natural ? ' · giọng tự nhiên' : ''}`
+      : 'Chưa có giọng đọc phù hợp trên trình duyệt.',
+    messageEn: firstVoice
+      ? `🔊 ${firstVoice.name}${natural ? ' · natural voice' : ''}`
+      : 'No matching speech voice available.',
+  };
+}
+
+export function stopSpeaking(): void {
+  activeQueueToken += 1;
+  liveUtterances.clear();
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+/* ---------------- Local speech recognition (opt-in microphone) ---------------- */
+
+interface MinimalRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((ev: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((ev: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+
+export function isSpeechRecognitionSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
+  );
+}
+
+/**
+ * Starts browser speech recognition. Returns a stop function.
+ * NOTE: in Chrome/Edge audio is processed by the browser vendor's cloud
+ * service, so the UI must ask for explicit consent before calling this.
+ */
+export function startListening(
+  lang: Language,
+  handlers: {
+    onPartial?: (text: string) => void;
+    onFinal: (text: string) => void;
+    onError?: (code: string) => void;
+    onEnd?: () => void;
+  },
+  opts: { continuous?: boolean; keepSpeech?: boolean } = {}
+): () => void {
+  const w = window as unknown as {
+    SpeechRecognition?: new () => MinimalRecognition;
+    webkitSpeechRecognition?: new () => MinimalRecognition;
+  };
+  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  if (!Ctor) {
+    handlers.onError?.('unsupported');
+    handlers.onEnd?.();
+    return () => {};
+  }
+  if (!opts.keepSpeech) stopSpeaking();
+  const rec = new Ctor();
+  rec.lang = lang === 'vi' ? 'vi-VN' : 'en-IN';
+  rec.interimResults = true;
+  rec.continuous = Boolean(opts.continuous);
+  rec.maxAlternatives = 1;
+  rec.onresult = (ev) => {
+    let interim = '';
+    let finalText = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+      const r = ev.results[i];
+      if (r.isFinal) finalText += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    if (interim) handlers.onPartial?.(interim);
+    if (finalText) handlers.onFinal(finalText.trim().slice(0, MAX_INPUT_LEN));
+  };
+  rec.onerror = (ev) => handlers.onError?.(ev.error);
+  rec.onend = () => handlers.onEnd?.();
+  try {
+    rec.start();
+  } catch {
+    handlers.onError?.('start_failed');
+    handlers.onEnd?.();
+  }
+  return () => {
+    try {
+      rec.stop();
+    } catch {
+      /* already stopped */
+    }
+  };
+}
+
+/* ---------------- Robust listening session (encounter mode) ----------------
+ * Fixes for answers being cut off:
+ *  - waits up to `initialTimeoutMs` for the patient to START speaking;
+ *  - only after speech has begun does a pause of `endSilenceMs` end the turn;
+ *  - always continuous, so a mid-sentence pause does not end recognition;
+ *  - interim (not yet final) words are kept when the turn ends;
+ *  - if the browser ends recognition by itself (silence, network, ~60 s cap)
+ *    the session restarts transparently and keeps the text already heard.
+ */
+export interface ListeningSession {
+  /** End the turn now and deliver what has been heard. */
+  finish: () => void;
+  /** Cancel without delivering. */
+  cancel: () => void;
+}
+
+export function createListeningSession(
+  lang: Language,
+  handlers: {
+    onText: (fullText: string, isFinalPart: boolean) => void;
+    onSpeechStart?: () => void;
+    onDone: (text: string) => void;
+    onError?: (code: string) => void;
+  },
+  opts: { initialTimeoutMs?: number; endSilenceMs?: number; maxMs?: number } = {}
+): ListeningSession {
+  const initialTimeout = opts.initialTimeoutMs ?? 8000;
+  const endSilence = opts.endSilenceMs ?? 2200;
+  const maxMs = opts.maxMs ?? 90000;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => MinimalRecognition;
+    webkitSpeechRecognition?: new () => MinimalRecognition;
+  };
+  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  if (!Ctor) {
+    handlers.onError?.('unsupported');
+    handlers.onDone('');
+    return { finish: () => {}, cancel: () => {} };
+  }
+
+  let committed = ''; // text from previous recognition instances
+  let currentFinal = ''; // finals of the live instance
+  let currentInterim = '';
+  let heardSpeech = false;
+  let closed = false;
+  let restarts = 0;
+  let rec: MinimalRecognition | null = null;
+  let timer: number | null = null;
+  const startedAt = Date.now();
+
+  const fullText = () => `${committed} ${currentFinal} ${currentInterim}`.replace(/\s+/g, ' ').trim();
+  const clear = () => {
+    if (timer) window.clearTimeout(timer);
+    timer = null;
+  };
+  const arm = (ms: number) => {
+    clear();
+    timer = window.setTimeout(() => finish(), ms);
+  };
+
+  function deliver() {
+    if (closed) return;
+    closed = true;
+    clear();
+    handlers.onDone(fullText().slice(0, 1200));
+  }
+
+  function finish() {
+    if (closed) return;
+    // keep interim words: deliver what we have right now, then stop the engine
+    const r = rec;
+    rec = null;
+    deliver();
+    try {
+      r?.abort();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function start() {
+    if (closed) return;
+    const r = new Ctor!();
+    rec = r;
+    r.lang = lang === 'vi' ? 'vi-VN' : 'en-IN';
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 1;
+    currentFinal = '';
+    currentInterim = '';
+    r.onresult = (ev) => {
+      if (rec !== r) return;
+      let fin = '';
+      let interim = '';
+      // rebuild from all results of this instance: robust to resultIndex quirks
+      for (let i = 0; i < ev.results.length; i += 1) {
+        const res = ev.results[i];
+        if (res.isFinal) fin += `${res[0].transcript} `;
+        else interim += `${res[0].transcript} `;
+      }
+      const wasFinalGrowth = fin.trim().length > currentFinal.trim().length;
+      currentFinal = fin.trim();
+      currentInterim = interim.trim();
+      if (!heardSpeech && fullText()) {
+        heardSpeech = true;
+        handlers.onSpeechStart?.();
+      }
+      handlers.onText(fullText(), wasFinalGrowth);
+      if (heardSpeech) arm(endSilence);
+      if (Date.now() - startedAt > maxMs) finish();
+    };
+    r.onerror = (ev) => {
+      if (rec !== r) return;
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+        handlers.onError?.(ev.error);
+        rec = null;
+        deliver();
+      }
+      // 'no-speech', 'network', 'aborted' → handled by onend restart
+    };
+    r.onend = () => {
+      if (rec !== r || closed) return;
+      // Browser stopped on its own: keep what we heard and listen again
+      committed = `${committed} ${currentFinal} ${currentInterim}`.trim();
+      currentFinal = '';
+      currentInterim = '';
+      const elapsed = Date.now() - startedAt;
+      if (restarts < 8 && elapsed < maxMs && (!heardSpeech || elapsed < maxMs)) {
+        restarts += 1;
+        window.setTimeout(start, 120);
+      } else deliver();
+    };
+    try {
+      r.start();
+    } catch {
+      window.setTimeout(() => {
+        if (!closed && rec === r) {
+          try {
+            r.start();
+          } catch {
+            handlers.onError?.('start_failed');
+            deliver();
+          }
+        }
+      }, 250);
+    }
+  }
+
+  start();
+  arm(initialTimeout); // waiting for the patient to begin
+  return {
+    finish,
+    cancel: () => {
+      closed = true;
+      clear();
+      try {
+        rec?.abort();
+      } catch {
+        /* ignore */
+      }
+      rec = null;
+    },
+  };
+}
+
+export interface TranslationAdapterResult {
+  ok: boolean;
+  translatedText: string;
+  method: 'curated_match' | 'server_api' | 'unavailable';
+  matchedPhraseId?: string;
+  noteVi: string;
+  noteEn: string;
+}
+
+export async function translateUtterance(
+  text: string,
+  sourceLang: Language,
+  serverConsentGranted: boolean
+): Promise<TranslationAdapterResult> {
+  const clean = text.trim().slice(0, MAX_INPUT_LEN);
+  if (!clean) {
+    return {
+      ok: false,
+      translatedText: '',
+      method: 'unavailable',
+      noteVi: 'Vui lòng nhập nội dung cần đối chiếu.',
+      noteEn: 'Please enter text to translate.',
+    };
+  }
+
+  const norm = clean.toLocaleLowerCase().replace(/[?.!,]/g, '').trim();
+  const exact = BILINGUAL_PHRASES.find((p) => {
+    const candidate = (sourceLang === 'vi' ? p.vi : p.en)
+      .toLocaleLowerCase()
+      .replace(/[?.!,]/g, '')
+      .trim();
+    return candidate === norm || (norm.length >= 12 && candidate.includes(norm));
+  });
+
+  if (exact) {
+    return {
+      ok: true,
+      translatedText: sourceLang === 'vi' ? exact.en : exact.vi,
+      method: 'curated_match',
+      matchedPhraseId: exact.id,
+      noteVi: `Khớp câu mẫu nội bộ (${exact.reviewStatus}). Hãy kiểm tra và xác nhận.`,
+      noteEn: `Matched local phrase library (${exact.reviewStatus}). Please verify and confirm.`,
+    };
+  }
+
+  if (API_BASE) {
+    if (!serverConsentGranted) {
+      return {
+        ok: false,
+        translatedText: '',
+        method: 'unavailable',
+        noteVi: 'Cần xác nhận đồng ý trước khi gửi dữ liệu mô phỏng tới máy chủ dịch.',
+        noteEn: 'Explicit consent is required before sending text to the translation server.',
+      };
+    }
+    try {
+      const resp = await fetch(`${API_BASE.replace(/\/$/, '')}/api/translate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: clean,
+          sourceLang,
+          targetLang: sourceLang === 'vi' ? 'en' : 'vi',
+        }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = (await resp.json()) as { translatedText?: string };
+      if (!data.translatedText) throw new Error('Empty response');
+      return {
+        ok: true,
+        translatedText: data.translatedText,
+        method: 'server_api',
+        noteVi: 'Bản dịch từ server adapter — bắt buộc kiểm tra và xác nhận trước khi lưu.',
+        noteEn: 'Server adapter translation — review and confirm before recording.',
+      };
+    } catch {
+      return {
+        ok: false,
+        translatedText: '',
+        method: 'unavailable',
+        noteVi: 'Kết nối máy chủ dịch không khả dụng.',
+        noteEn: 'Translation server unavailable.',
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    translatedText: '',
+    method: 'unavailable',
+    noteVi:
+      'Chưa cấu hình máy chủ dịch mở (API server unavailable). Chỉ hỗ trợ khớp thư viện câu mẫu hoặc mẫu mô phỏng; không tự bịa bản dịch.',
+    noteEn:
+      'Open AI translation server not configured (unavailable). Use the structured phrase library, simulated samples, or enter a manual verified translation.',
+  };
+}
+

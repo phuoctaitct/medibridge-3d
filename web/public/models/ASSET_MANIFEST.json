@@ -1,0 +1,1505 @@
+{
+  "generatedAt": "2026-12-17",
+  "reviewStatus": "DRAFT — awaiting clinical & anatomy faculty review before any clinical use",
+  "sources": [
+    {
+      "id": "makehuman-mpfb2",
+      "name": "MakeHuman / MPFB2 Base Mesh & Asian Adult Morph Targets",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "CC0 1.0 Universal (bundled assets & outputs per MPFB2 LICENSE.md Sections C & D)",
+      "author": "MakeHuman Team (makehumancommunity.org)",
+      "filesUsed": [
+        "src/mpfb/data/3dobjs/base.obj",
+        "src/mpfb/data/targets/macrodetails/asian-male-young.target.gz",
+        "src/mpfb/data/targets/macrodetails/asian-female-young.target.gz",
+        "src/mpfb/data/mesh_metadata/basemesh_vertex_groups.json"
+      ]
+    },
+    {
+      "id": "bodyparts3d",
+      "name": "BodyParts3D (Anatomography)",
+      "url": "https://github.com/Kevin-Mattheus-Moerman/BodyParts3D",
+      "upstreamUrl": "http://lifesciencedb.jp/bp3d/",
+      "license": "CC BY-SA 2.1 Japan",
+      "attribution": "BodyParts3D, Copyright (c) 2008 Life Science Integrated Database Center (DBCLS), licensed under CC BY-SA 2.1 Japan",
+      "note": "Decimated and coordinate-aligned subsets for educational visualization of organs, skeleton, and major superficial muscles."
+    }
+  ],
+  "surfaces": {
+    "male": {
+      "file": "models/male.glb",
+      "sex": "male",
+      "regions": 36,
+      "triangles": 27036,
+      "vertices": 14834,
+      "sizeBytes": 870672,
+      "sha256": "bcd0c100facc2b44614de040796be6c181b3889b6033dd42e9d0c45c4ba23c91",
+      "heightMeters": 1.6283,
+      "bboxMin": [
+        -0.5328,
+        0.0,
+        -0.0962
+      ],
+      "bboxMax": [
+        0.5328,
+        1.6283,
+        0.3489
+      ],
+      "joints": {
+        "head_y": 1.4762,
+        "neck_y": 1.3854,
+        "shoulder_y": 1.2852,
+        "pelvis_y": 0.8569,
+        "knee_y": 0.4573,
+        "ankle_y": 0.0665,
+        "torso_z": -0.0317,
+        "l_shoulder": [
+          0.1761,
+          1.2852,
+          0.0146
+        ],
+        "r_shoulder": [
+          -0.176,
+          1.2852,
+          0.0146
+        ],
+        "l_elbow": [
+          0.3327,
+          1.1061,
+          0.0125
+        ],
+        "r_elbow": [
+          -0.3327,
+          1.1061,
+          0.0125
+        ],
+        "l_hand": [
+          0.4579,
+          0.9881,
+          0.1885
+        ],
+        "r_hand": [
+          -0.4579,
+          0.9881,
+          0.1885
+        ]
+      },
+      "regionCentroids": {
+        "chest": [
+          0.0,
+          1.2402,
+          0.1015
+        ],
+        "epigastrium": [
+          -0.0,
+          1.0607,
+          0.1226
+        ],
+        "head": [
+          -0.0,
+          1.5005,
+          0.1032
+        ],
+        "l_arm": [
+          0.2487,
+          1.185,
+          0.0106
+        ],
+        "l_chest": [
+          0.1035,
+          1.1991,
+          0.0889
+        ],
+        "l_elbow": [
+          0.324,
+          1.1128,
+          0.0223
+        ],
+        "l_flank": [
+          0.0901,
+          0.9973,
+          -0.0489
+        ],
+        "l_foot": [
+          0.191,
+          0.0206,
+          0.1292
+        ],
+        "l_forearm": [
+          0.3812,
+          1.058,
+          0.0855
+        ],
+        "l_hand": [
+          0.4733,
+          0.948,
+          0.2413
+        ],
+        "l_hip": [
+          0.3593,
+          0.85,
+          0.1786
+        ],
+        "l_knee": [
+          0.151,
+          0.4556,
+          0.0128
+        ],
+        "l_leg": [
+          0.1672,
+          0.2346,
+          0.007
+        ],
+        "l_lower_abd": [
+          0.468,
+          0.9067,
+          0.2775
+        ],
+        "l_shoulder": [
+          0.1707,
+          1.2758,
+          0.0098
+        ],
+        "l_thigh": [
+          0.103,
+          0.6656,
+          0.0223
+        ],
+        "l_upper_abd": [
+          0.107,
+          1.0305,
+          0.0442
+        ],
+        "lower_abd": [
+          -0.001,
+          0.8948,
+          0.1145
+        ],
+        "lower_back": [
+          0.0006,
+          0.997,
+          -0.0615
+        ],
+        "neck": [
+          -0.0,
+          1.3961,
+          0.0555
+        ],
+        "r_arm": [
+          -0.2487,
+          1.185,
+          0.0106
+        ],
+        "r_chest": [
+          -0.1035,
+          1.1991,
+          0.0889
+        ],
+        "r_elbow": [
+          -0.324,
+          1.1128,
+          0.0223
+        ],
+        "r_flank": [
+          -0.0907,
+          0.9982,
+          -0.0489
+        ],
+        "r_foot": [
+          -0.191,
+          0.0206,
+          0.1292
+        ],
+        "r_forearm": [
+          -0.3812,
+          1.058,
+          0.0855
+        ],
+        "r_hand": [
+          -0.4733,
+          0.948,
+          0.2413
+        ],
+        "r_hip": [
+          -0.3593,
+          0.85,
+          0.1786
+        ],
+        "r_knee": [
+          -0.151,
+          0.4556,
+          0.0128
+        ],
+        "r_leg": [
+          -0.1672,
+          0.2346,
+          0.007
+        ],
+        "r_lower_abd": [
+          -0.4685,
+          0.9067,
+          0.2779
+        ],
+        "r_shoulder": [
+          -0.1707,
+          1.2758,
+          0.0098
+        ],
+        "r_thigh": [
+          -0.103,
+          0.6656,
+          0.0223
+        ],
+        "r_upper_abd": [
+          -0.107,
+          1.0305,
+          0.0442
+        ],
+        "umbilical": [
+          0.0,
+          1.0002,
+          0.12
+        ],
+        "upper_back": [
+          0.0,
+          1.2178,
+          -0.0654
+        ]
+      }
+    },
+    "female": {
+      "file": "models/female.glb",
+      "sex": "female",
+      "regions": 36,
+      "triangles": 27036,
+      "vertices": 14649,
+      "sizeBytes": 864260,
+      "sha256": "15fdbc39d29159aa584c6513fd62d53a57f71249c45727b5e1fcf27fd4ca16a1",
+      "heightMeters": 1.4939,
+      "bboxMin": [
+        -0.4567,
+        0.0,
+        -0.1085
+      ],
+      "bboxMax": [
+        0.4567,
+        1.4939,
+        0.2511
+      ],
+      "joints": {
+        "head_y": 1.3635,
+        "neck_y": 1.2637,
+        "shoulder_y": 1.1847,
+        "pelvis_y": 0.7733,
+        "knee_y": 0.4197,
+        "ankle_y": 0.0642,
+        "torso_z": -0.0121,
+        "l_shoulder": [
+          0.144,
+          1.1847,
+          -0.0027
+        ],
+        "r_shoulder": [
+          -0.144,
+          1.1847,
+          -0.0027
+        ],
+        "l_elbow": [
+          0.2923,
+          1.0236,
+          0.0013
+        ],
+        "r_elbow": [
+          -0.2923,
+          1.0236,
+          0.0013
+        ],
+        "l_hand": [
+          0.3951,
+          0.9103,
+          0.1265
+        ],
+        "r_hand": [
+          -0.3951,
+          0.9103,
+          0.1265
+        ]
+      },
+      "regionCentroids": {
+        "chest": [
+          0.0,
+          1.149,
+          0.0792
+        ],
+        "epigastrium": [
+          0.0,
+          0.9729,
+          0.1089
+        ],
+        "head": [
+          0.0,
+          1.3764,
+          0.0711
+        ],
+        "l_arm": [
+          0.2204,
+          1.098,
+          -0.0089
+        ],
+        "l_chest": [
+          0.0964,
+          1.1052,
+          0.0767
+        ],
+        "l_elbow": [
+          0.2844,
+          1.0255,
+          0.0006
+        ],
+        "l_flank": [
+          0.0989,
+          0.8935,
+          -0.0387
+        ],
+        "l_foot": [
+          0.1644,
+          0.0185,
+          0.1125
+        ],
+        "l_forearm": [
+          0.3295,
+          0.9777,
+          0.0425
+        ],
+        "l_hand": [
+          0.4157,
+          0.8608,
+          0.1756
+        ],
+        "l_hip": [
+          0.0772,
+          0.7358,
+          -0.0066
+        ],
+        "l_knee": [
+          0.1198,
+          0.4228,
+          0.0178
+        ],
+        "l_leg": [
+          0.1444,
+          0.2194,
+          0.004
+        ],
+        "l_lower_abd": [
+          0.4092,
+          0.8219,
+          0.2047
+        ],
+        "l_shoulder": [
+          0.1507,
+          1.1745,
+          -0.0087
+        ],
+        "l_thigh": [
+          0.0926,
+          0.5961,
+          0.0241
+        ],
+        "l_upper_abd": [
+          0.0979,
+          0.9449,
+          0.0444
+        ],
+        "lower_abd": [
+          0.0,
+          0.7925,
+          0.0907
+        ],
+        "lower_back": [
+          -0.0,
+          0.9071,
+          -0.0547
+        ],
+        "neck": [
+          0.0,
+          1.2818,
+          0.0228
+        ],
+        "r_arm": [
+          -0.2204,
+          1.098,
+          -0.0089
+        ],
+        "r_chest": [
+          -0.0964,
+          1.1052,
+          0.0767
+        ],
+        "r_elbow": [
+          -0.2844,
+          1.0255,
+          0.0006
+        ],
+        "r_flank": [
+          -0.0989,
+          0.8935,
+          -0.0387
+        ],
+        "r_foot": [
+          -0.1644,
+          0.0185,
+          0.1125
+        ],
+        "r_forearm": [
+          -0.3295,
+          0.9777,
+          0.0425
+        ],
+        "r_hand": [
+          -0.4157,
+          0.8608,
+          0.1756
+        ],
+        "r_hip": [
+          -0.0774,
+          0.7359,
+          -0.0066
+        ],
+        "r_knee": [
+          -0.1198,
+          0.4228,
+          0.0178
+        ],
+        "r_leg": [
+          -0.1444,
+          0.2194,
+          0.004
+        ],
+        "r_lower_abd": [
+          -0.4081,
+          0.822,
+          0.2041
+        ],
+        "r_shoulder": [
+          -0.1507,
+          1.1745,
+          -0.0087
+        ],
+        "r_thigh": [
+          -0.0926,
+          0.5961,
+          0.0241
+        ],
+        "r_upper_abd": [
+          -0.0977,
+          0.9448,
+          0.0454
+        ],
+        "umbilical": [
+          -0.0,
+          0.9154,
+          0.1069
+        ],
+        "upper_back": [
+          -0.0,
+          1.1203,
+          -0.0556
+        ]
+      }
+    }
+  },
+  "layers": {
+    "organs": {
+      "file": "models/organs.glb",
+      "structures": 25,
+      "triangles": 77378,
+      "vertices": 32597,
+      "sizeBytes": 2127836,
+      "sha256": "0ec0c9431e3c3760b32a2665758ad6f7ef6fcbba5d83cc299eda7d8e23a57a3c",
+      "items": [
+        {
+          "fmaId": "FMA61822",
+          "node": "organ__brain",
+          "vi": "Đại não",
+          "en": "Cerebral hemispheres",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA67944",
+          "node": "organ__cerebellum",
+          "vi": "Tiểu não",
+          "en": "Cerebellum",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA7274",
+          "node": "organ__heart",
+          "vi": "Tim",
+          "en": "Heart",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA4720",
+          "node": "organ__svc",
+          "vi": "Tĩnh mạch chủ trên",
+          "en": "Superior vena cava",
+          "regionId": "chest"
+        },
+        {
+          "fmaId": "FMA10951",
+          "node": "organ__ivc",
+          "vi": "Tĩnh mạch chủ dưới",
+          "en": "Inferior vena cava",
+          "regionId": "epigastrium"
+        },
+        {
+          "fmaId": "FMA7333",
+          "node": "organ__r_lung_upper",
+          "vi": "Phổi phải (thùy trên)",
+          "en": "Right lung (upper lobe)",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7383",
+          "node": "organ__r_lung_mid",
+          "vi": "Phổi phải (thùy giữa)",
+          "en": "Right lung (middle lobe)",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7337",
+          "node": "organ__r_lung_lower",
+          "vi": "Phổi phải (thùy dưới)",
+          "en": "Right lung (lower lobe)",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7370",
+          "node": "organ__l_lung_upper",
+          "vi": "Phổi trái (thùy trên)",
+          "en": "Left lung (upper lobe)",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA7371",
+          "node": "organ__l_lung_lower",
+          "vi": "Phổi trái (thùy dưới)",
+          "en": "Left lung (lower lobe)",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA7394",
+          "node": "organ__trachea",
+          "vi": "Khí quản",
+          "en": "Trachea",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA7131",
+          "node": "organ__esophagus",
+          "vi": "Thực quản",
+          "en": "Esophagus",
+          "regionId": "chest"
+        },
+        {
+          "fmaId": "FMA7197",
+          "node": "organ__liver",
+          "vi": "Gan",
+          "en": "Liver",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA7202",
+          "node": "organ__gallbladder",
+          "vi": "Túi mật",
+          "en": "Gallbladder",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA7148",
+          "node": "organ__stomach",
+          "vi": "Dạ dày",
+          "en": "Stomach",
+          "regionId": "epigastrium"
+        },
+        {
+          "fmaId": "FMA7196",
+          "node": "organ__spleen",
+          "vi": "Lách",
+          "en": "Spleen",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA7198nsn",
+          "node": "organ__pancreas",
+          "vi": "Tụy",
+          "en": "Pancreas",
+          "regionId": "epigastrium"
+        },
+        {
+          "fmaId": "FMA7204",
+          "node": "organ__r_kidney",
+          "vi": "Thận phải",
+          "en": "Right kidney",
+          "regionId": "r_flank"
+        },
+        {
+          "fmaId": "FMA7205",
+          "node": "organ__l_kidney",
+          "vi": "Thận trái",
+          "en": "Left kidney",
+          "regionId": "l_flank"
+        },
+        {
+          "fmaId": "FMA7206",
+          "node": "organ__duodenum",
+          "vi": "Tá tràng",
+          "en": "Duodenum",
+          "regionId": "umbilical"
+        },
+        {
+          "fmaId": "FMA7207",
+          "node": "organ__jejunum",
+          "vi": "Hỗng tràng (ruột non)",
+          "en": "Jejunum (small intestine)",
+          "regionId": "umbilical"
+        },
+        {
+          "fmaId": "FMA7208",
+          "node": "organ__ileum",
+          "vi": "Hồi tràng (ruột non)",
+          "en": "Ileum (small intestine)",
+          "regionId": "r_lower_abd"
+        },
+        {
+          "fmaId": "FMA14543nsn",
+          "node": "organ__colon",
+          "vi": "Đại tràng",
+          "en": "Colon (large intestine)",
+          "regionId": "umbilical"
+        },
+        {
+          "fmaId": "FMA14544",
+          "node": "organ__rectum",
+          "vi": "Trực tràng",
+          "en": "Rectum",
+          "regionId": "lower_abd"
+        },
+        {
+          "fmaId": "FMA15900",
+          "node": "organ__bladder",
+          "vi": "Bàng quang",
+          "en": "Urinary bladder",
+          "regionId": "lower_abd"
+        }
+      ]
+    },
+    "skeleton": {
+      "file": "models/skeleton.glb",
+      "structures": 81,
+      "triangles": 78824,
+      "vertices": 34858,
+      "sizeBytes": 2284092,
+      "sha256": "ba3874a7599a1f2728edfe5523990e3ec461b9a93f7edfcf09ad9d1d67d24c37",
+      "items": [
+        {
+          "fmaId": "FMA52734",
+          "node": "bone__frontal",
+          "vi": "Xương trán",
+          "en": "Frontal bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52735",
+          "node": "bone__occipital",
+          "vi": "Xương chẩm",
+          "en": "Occipital bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52789",
+          "node": "bone__l_parietal",
+          "vi": "Xương đỉnh trái",
+          "en": "Left parietal bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52788",
+          "node": "bone__r_parietal",
+          "vi": "Xương đỉnh phải",
+          "en": "Right parietal bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52739",
+          "node": "bone__l_temporal",
+          "vi": "Xương thái dương trái",
+          "en": "Left temporal bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52738",
+          "node": "bone__r_temporal",
+          "vi": "Xương thái dương phải",
+          "en": "Right temporal bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52736",
+          "node": "bone__sphenoid",
+          "vi": "Xương bướm",
+          "en": "Sphenoid bone",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA53650",
+          "node": "bone__l_maxilla",
+          "vi": "Xương hàm trên trái",
+          "en": "Left maxilla",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA53649",
+          "node": "bone__r_maxilla",
+          "vi": "Xương hàm trên phải",
+          "en": "Right maxilla",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA52748",
+          "node": "bone__mandible",
+          "vi": "Xương hàm dưới",
+          "en": "Mandible",
+          "regionId": "head"
+        },
+        {
+          "fmaId": "FMA7487",
+          "node": "bone__sternum",
+          "vi": "Thân xương ức",
+          "en": "Body of sternum",
+          "regionId": "chest"
+        },
+        {
+          "fmaId": "FMA7488",
+          "node": "bone__xiphoid",
+          "vi": "Mỏm kiếm xương ức",
+          "en": "Xiphoid process",
+          "regionId": "epigastrium"
+        },
+        {
+          "fmaId": "FMA12519",
+          "node": "bone__c1",
+          "vi": "Đốt sống cổ C1",
+          "en": "Cervical vertebra C1 (Atlas)",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12520",
+          "node": "bone__c2",
+          "vi": "Đốt sống cổ C2",
+          "en": "Cervical vertebra C2 (Axis)",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12521",
+          "node": "bone__c3",
+          "vi": "Đốt sống cổ C3",
+          "en": "Cervical vertebra C3",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12522",
+          "node": "bone__c4",
+          "vi": "Đốt sống cổ C4",
+          "en": "Cervical vertebra C4",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12523",
+          "node": "bone__c5",
+          "vi": "Đốt sống cổ C5",
+          "en": "Cervical vertebra C5",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12524",
+          "node": "bone__c6",
+          "vi": "Đốt sống cổ C6",
+          "en": "Cervical vertebra C6",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA12525",
+          "node": "bone__c7",
+          "vi": "Đốt sống cổ C7",
+          "en": "Cervical vertebra C7",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA9165",
+          "node": "bone__t1",
+          "vi": "Đốt sống ngực T1",
+          "en": "Thoracic vertebra T1",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9187",
+          "node": "bone__t2",
+          "vi": "Đốt sống ngực T2",
+          "en": "Thoracic vertebra T2",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9209",
+          "node": "bone__t3",
+          "vi": "Đốt sống ngực T3",
+          "en": "Thoracic vertebra T3",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9248",
+          "node": "bone__t4",
+          "vi": "Đốt sống ngực T4",
+          "en": "Thoracic vertebra T4",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9922",
+          "node": "bone__t5",
+          "vi": "Đốt sống ngực T5",
+          "en": "Thoracic vertebra T5",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9945",
+          "node": "bone__t6",
+          "vi": "Đốt sống ngực T6",
+          "en": "Thoracic vertebra T6",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9968",
+          "node": "bone__t7",
+          "vi": "Đốt sống ngực T7",
+          "en": "Thoracic vertebra T7",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA9991",
+          "node": "bone__t8",
+          "vi": "Đốt sống ngực T8",
+          "en": "Thoracic vertebra T8",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA10014",
+          "node": "bone__t9",
+          "vi": "Đốt sống ngực T9",
+          "en": "Thoracic vertebra T9",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA10037",
+          "node": "bone__t10",
+          "vi": "Đốt sống ngực T10",
+          "en": "Thoracic vertebra T10",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA10059",
+          "node": "bone__t11",
+          "vi": "Đốt sống ngực T11",
+          "en": "Thoracic vertebra T11",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA10081",
+          "node": "bone__t12",
+          "vi": "Đốt sống ngực T12",
+          "en": "Thoracic vertebra T12",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA13072",
+          "node": "bone__l1",
+          "vi": "Đốt sống thắt lưng L1",
+          "en": "Lumbar vertebra L1",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA13073",
+          "node": "bone__l2",
+          "vi": "Đốt sống thắt lưng L2",
+          "en": "Lumbar vertebra L2",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA13074",
+          "node": "bone__l3",
+          "vi": "Đốt sống thắt lưng L3",
+          "en": "Lumbar vertebra L3",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA13075",
+          "node": "bone__l4",
+          "vi": "Đốt sống thắt lưng L4",
+          "en": "Lumbar vertebra L4",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA13076",
+          "node": "bone__l5",
+          "vi": "Đốt sống thắt lưng L5",
+          "en": "Lumbar vertebra L5",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA16202",
+          "node": "bone__sacrum",
+          "vi": "Xương cùng",
+          "en": "Sacrum",
+          "regionId": "lower_back"
+        },
+        {
+          "fmaId": "FMA7987",
+          "node": "bone__l_rib1",
+          "vi": "Xương sườn trái 1",
+          "en": "Left rib 1",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8012",
+          "node": "bone__l_rib2",
+          "vi": "Xương sườn trái 2",
+          "en": "Left rib 2",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8039",
+          "node": "bone__l_rib3",
+          "vi": "Xương sườn trái 3",
+          "en": "Left rib 3",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8148",
+          "node": "bone__l_rib4",
+          "vi": "Xương sườn trái 4",
+          "en": "Left rib 4",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8093",
+          "node": "bone__l_rib5",
+          "vi": "Xương sườn trái 5",
+          "en": "Left rib 5",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8202",
+          "node": "bone__l_rib6",
+          "vi": "Xương sườn trái 6",
+          "en": "Left rib 6",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA8256",
+          "node": "bone__l_rib7",
+          "vi": "Xương sườn trái 7",
+          "en": "Left rib 7",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA8310",
+          "node": "bone__l_rib8",
+          "vi": "Xương sườn trái 8",
+          "en": "Left rib 8",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA8391",
+          "node": "bone__l_rib9",
+          "vi": "Xương sườn trái 9",
+          "en": "Left rib 9",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA8472",
+          "node": "bone__l_rib10",
+          "vi": "Xương sườn trái 10",
+          "en": "Left rib 10",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA8532",
+          "node": "bone__l_rib11",
+          "vi": "Xương sườn trái 11",
+          "en": "Left rib 11",
+          "regionId": "l_flank"
+        },
+        {
+          "fmaId": "FMA8534",
+          "node": "bone__l_rib12",
+          "vi": "Xương sườn trái 12",
+          "en": "Left rib 12",
+          "regionId": "l_flank"
+        },
+        {
+          "fmaId": "FMA7857",
+          "node": "bone__r_rib1",
+          "vi": "Xương sườn phải 1",
+          "en": "Right rib 1",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7882",
+          "node": "bone__r_rib2",
+          "vi": "Xương sườn phải 2",
+          "en": "Right rib 2",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7909",
+          "node": "bone__r_rib3",
+          "vi": "Xương sườn phải 3",
+          "en": "Right rib 3",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA7957",
+          "node": "bone__r_rib4",
+          "vi": "Xương sườn phải 4",
+          "en": "Right rib 4",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA8066",
+          "node": "bone__r_rib5",
+          "vi": "Xương sườn phải 5",
+          "en": "Right rib 5",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA8175",
+          "node": "bone__r_rib6",
+          "vi": "Xương sườn phải 6",
+          "en": "Right rib 6",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA8229",
+          "node": "bone__r_rib7",
+          "vi": "Xương sườn phải 7",
+          "en": "Right rib 7",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA8283",
+          "node": "bone__r_rib8",
+          "vi": "Xương sườn phải 8",
+          "en": "Right rib 8",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA8364",
+          "node": "bone__r_rib9",
+          "vi": "Xương sườn phải 9",
+          "en": "Right rib 9",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA8445",
+          "node": "bone__r_rib10",
+          "vi": "Xương sườn phải 10",
+          "en": "Right rib 10",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA8531",
+          "node": "bone__r_rib11",
+          "vi": "Xương sườn phải 11",
+          "en": "Right rib 11",
+          "regionId": "r_flank"
+        },
+        {
+          "fmaId": "FMA8533",
+          "node": "bone__r_rib12",
+          "vi": "Xương sườn phải 12",
+          "en": "Right rib 12",
+          "regionId": "r_flank"
+        },
+        {
+          "fmaId": "FMA13322",
+          "node": "bone__r_clavicle",
+          "vi": "Xương đòn phải",
+          "en": "Right clavicle",
+          "regionId": "r_shoulder"
+        },
+        {
+          "fmaId": "FMA13323",
+          "node": "bone__l_clavicle",
+          "vi": "Xương đòn trái",
+          "en": "Left clavicle",
+          "regionId": "l_shoulder"
+        },
+        {
+          "fmaId": "FMA13395",
+          "node": "bone__r_scapula",
+          "vi": "Xương bả vai phải",
+          "en": "Right scapula",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA13396",
+          "node": "bone__l_scapula",
+          "vi": "Xương bả vai trái",
+          "en": "Left scapula",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA16586",
+          "node": "bone__r_hip",
+          "vi": "Xương chậu phải",
+          "en": "Right hip bone",
+          "regionId": "r_hip"
+        },
+        {
+          "fmaId": "FMA16587",
+          "node": "bone__l_hip",
+          "vi": "Xương chậu trái",
+          "en": "Left hip bone",
+          "regionId": "l_hip"
+        },
+        {
+          "fmaId": "FMA23130",
+          "node": "bone__r_humerus",
+          "vi": "Xương cánh tay phải",
+          "en": "Right humerus",
+          "regionId": "r_arm"
+        },
+        {
+          "fmaId": "FMA23131",
+          "node": "bone__l_humerus",
+          "vi": "Xương cánh tay trái",
+          "en": "Left humerus",
+          "regionId": "l_arm"
+        },
+        {
+          "fmaId": "FMA23464",
+          "node": "bone__r_radius",
+          "vi": "Xương quay phải",
+          "en": "Right radius",
+          "regionId": "r_forearm"
+        },
+        {
+          "fmaId": "FMA23465",
+          "node": "bone__l_radius",
+          "vi": "Xương quay trái",
+          "en": "Left radius",
+          "regionId": "l_forearm"
+        },
+        {
+          "fmaId": "FMA23467",
+          "node": "bone__r_ulna",
+          "vi": "Xương trụ phải",
+          "en": "Right ulna",
+          "regionId": "r_forearm"
+        },
+        {
+          "fmaId": "FMA23468",
+          "node": "bone__l_ulna",
+          "vi": "Xương trụ trái",
+          "en": "Left ulna",
+          "regionId": "l_forearm"
+        },
+        {
+          "fmaId": "FMA24474",
+          "node": "bone__r_femur",
+          "vi": "Xương đùi phải",
+          "en": "Right femur",
+          "regionId": "r_thigh"
+        },
+        {
+          "fmaId": "FMA24475",
+          "node": "bone__l_femur",
+          "vi": "Xương đùi trái",
+          "en": "Left femur",
+          "regionId": "l_thigh"
+        },
+        {
+          "fmaId": "FMA24486",
+          "node": "bone__r_patella",
+          "vi": "Xương bánh chè phải",
+          "en": "Right patella",
+          "regionId": "r_knee"
+        },
+        {
+          "fmaId": "FMA24487",
+          "node": "bone__l_patella",
+          "vi": "Xương bánh chè trái",
+          "en": "Left patella",
+          "regionId": "l_knee"
+        },
+        {
+          "fmaId": "FMA24477",
+          "node": "bone__r_tibia",
+          "vi": "Xương chày phải",
+          "en": "Right tibia",
+          "regionId": "r_leg"
+        },
+        {
+          "fmaId": "FMA24478",
+          "node": "bone__l_tibia",
+          "vi": "Xương chày trái",
+          "en": "Left tibia",
+          "regionId": "l_leg"
+        },
+        {
+          "fmaId": "FMA24480",
+          "node": "bone__r_fibula",
+          "vi": "Xương mác phải",
+          "en": "Right fibula",
+          "regionId": "r_leg"
+        },
+        {
+          "fmaId": "FMA24481",
+          "node": "bone__l_fibula",
+          "vi": "Xương mác trái",
+          "en": "Left fibula",
+          "regionId": "l_leg"
+        }
+      ]
+    },
+    "muscles": {
+      "file": "models/muscles.glb",
+      "structures": 30,
+      "triangles": 61230,
+      "vertices": 21104,
+      "sizeBytes": 1525996,
+      "sha256": "a975ce216d03d130f4f7807da77eb5025725e9110ac957cd396c1b4d767f8130",
+      "items": [
+        {
+          "fmaId": "FMA45874",
+          "node": "muscle__r_pec_abd",
+          "vi": "Cơ ngực lớn phải",
+          "en": "Right pectoralis major",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA45875",
+          "node": "muscle__l_pec_abd",
+          "vi": "Cơ ngực lớn trái",
+          "en": "Left pectoralis major",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA34690",
+          "node": "muscle__r_pec_clav",
+          "vi": "Cơ ngực lớn phải (đòn)",
+          "en": "Right pectoralis major (clav.)",
+          "regionId": "r_chest"
+        },
+        {
+          "fmaId": "FMA34691",
+          "node": "muscle__l_pec_clav",
+          "vi": "Cơ ngực lớn trái (đòn)",
+          "en": "Left pectoralis major (clav.)",
+          "regionId": "l_chest"
+        },
+        {
+          "fmaId": "FMA34682",
+          "node": "muscle__r_deltoid",
+          "vi": "Cơ delta phải",
+          "en": "Right deltoid",
+          "regionId": "r_shoulder"
+        },
+        {
+          "fmaId": "FMA34683",
+          "node": "muscle__l_deltoid",
+          "vi": "Cơ delta trái",
+          "en": "Left deltoid",
+          "regionId": "l_shoulder"
+        },
+        {
+          "fmaId": "FMA13408",
+          "node": "muscle__r_scm",
+          "vi": "Cơ ức đòn chũm phải",
+          "en": "Right sternocleidomastoid",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA13409",
+          "node": "muscle__l_scm",
+          "vi": "Cơ ức đòn chũm trái",
+          "en": "Left sternocleidomastoid",
+          "regionId": "neck"
+        },
+        {
+          "fmaId": "FMA13377",
+          "node": "muscle__r_rectus_abd",
+          "vi": "Cơ thẳng bụng phải",
+          "en": "Right rectus abdominis",
+          "regionId": "r_upper_abd"
+        },
+        {
+          "fmaId": "FMA13378",
+          "node": "muscle__l_rectus_abd",
+          "vi": "Cơ thẳng bụng trái",
+          "en": "Left rectus abdominis",
+          "regionId": "l_upper_abd"
+        },
+        {
+          "fmaId": "FMA37686",
+          "node": "muscle__r_biceps",
+          "vi": "Cơ nhị đầu cánh tay phải",
+          "en": "Right biceps brachii",
+          "regionId": "r_arm"
+        },
+        {
+          "fmaId": "FMA37687",
+          "node": "muscle__l_biceps",
+          "vi": "Cơ nhị đầu cánh tay trái",
+          "en": "Left biceps brachii",
+          "regionId": "l_arm"
+        },
+        {
+          "fmaId": "FMA37699",
+          "node": "muscle__r_triceps",
+          "vi": "Cơ tam đầu cánh tay phải",
+          "en": "Right triceps brachii",
+          "regionId": "r_arm"
+        },
+        {
+          "fmaId": "FMA37700",
+          "node": "muscle__l_triceps",
+          "vi": "Cơ tam đầu cánh tay trái",
+          "en": "Left triceps brachii",
+          "regionId": "l_arm"
+        },
+        {
+          "fmaId": "FMA33586",
+          "node": "muscle__r_trap",
+          "vi": "Cơ thang phải",
+          "en": "Right trapezius",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA33587",
+          "node": "muscle__l_trap",
+          "vi": "Cơ thang trái",
+          "en": "Left trapezius",
+          "regionId": "upper_back"
+        },
+        {
+          "fmaId": "FMA13358",
+          "node": "muscle__r_lat",
+          "vi": "Cơ lưng rộng phải",
+          "en": "Right latissimus dorsi",
+          "regionId": "r_flank"
+        },
+        {
+          "fmaId": "FMA13359",
+          "node": "muscle__l_lat",
+          "vi": "Cơ lưng rộng trái",
+          "en": "Left latissimus dorsi",
+          "regionId": "l_flank"
+        },
+        {
+          "fmaId": "FMA22328",
+          "node": "muscle__r_glute",
+          "vi": "Cơ mông lớn phải",
+          "en": "Right gluteus maximus",
+          "regionId": "r_hip"
+        },
+        {
+          "fmaId": "FMA22329",
+          "node": "muscle__l_glute",
+          "vi": "Cơ mông lớn trái",
+          "en": "Left gluteus maximus",
+          "regionId": "l_hip"
+        },
+        {
+          "fmaId": "FMA38928",
+          "node": "muscle__r_rf",
+          "vi": "Cơ thẳng đùi phải",
+          "en": "Right rectus femoris",
+          "regionId": "r_thigh"
+        },
+        {
+          "fmaId": "FMA38929",
+          "node": "muscle__l_rf",
+          "vi": "Cơ thẳng đùi trái",
+          "en": "Left rectus femoris",
+          "regionId": "l_thigh"
+        },
+        {
+          "fmaId": "FMA38930",
+          "node": "muscle__r_vl",
+          "vi": "Cơ rộng ngoài đùi phải",
+          "en": "Right vastus lateralis",
+          "regionId": "r_thigh"
+        },
+        {
+          "fmaId": "FMA38931",
+          "node": "muscle__l_vl",
+          "vi": "Cơ rộng ngoài đùi trái",
+          "en": "Left vastus lateralis",
+          "regionId": "l_thigh"
+        },
+        {
+          "fmaId": "FMA38932",
+          "node": "muscle__r_vm",
+          "vi": "Cơ rộng trong đùi phải",
+          "en": "Right vastus medialis",
+          "regionId": "r_thigh"
+        },
+        {
+          "fmaId": "FMA38933",
+          "node": "muscle__l_vm",
+          "vi": "Cơ rộng trong đùi trái",
+          "en": "Left vastus medialis",
+          "regionId": "l_thigh"
+        },
+        {
+          "fmaId": "FMA45960",
+          "node": "muscle__r_gastroc",
+          "vi": "Cơ bụng chân phải",
+          "en": "Right gastrocnemius",
+          "regionId": "r_leg"
+        },
+        {
+          "fmaId": "FMA45961",
+          "node": "muscle__l_gastroc",
+          "vi": "Cơ bụng chân trái",
+          "en": "Left gastrocnemius",
+          "regionId": "l_leg"
+        },
+        {
+          "fmaId": "FMA22544",
+          "node": "muscle__r_tib_ant",
+          "vi": "Cơ chày trước phải",
+          "en": "Right tibialis anterior",
+          "regionId": "r_leg"
+        },
+        {
+          "fmaId": "FMA22545",
+          "node": "muscle__l_tib_ant",
+          "vi": "Cơ chày trước trái",
+          "en": "Left tibialis anterior",
+          "regionId": "l_leg"
+        }
+      ]
+    }
+  },
+  "textures": [
+    "textures/skin_male_albedo.jpg",
+    "textures/skin_female_albedo.jpg",
+    "textures/skin_normal.png",
+    "textures/skin_roughness.jpg",
+    "textures/muscle_albedo.jpg",
+    "textures/muscle_normal.png",
+    "textures/muscle_roughness.jpg"
+  ]
+}
