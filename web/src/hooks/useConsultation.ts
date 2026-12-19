@@ -10,6 +10,7 @@ import type { ClinicalSession, Language } from '../types/clinical';
 import { REGION_MAP } from '../data/anatomy';
 import {
   createListeningSession,
+  isMobileBrowser,
   isSpeechRecognitionSupported,
   speakText,
   stopSpeaking,
@@ -107,14 +108,14 @@ export function useConsultation(
   const [focus, setFocus] = useState<{ ids: string[]; kind: FocusKind; nonce: number } | null>(null);
   const [liveRegions, setLiveRegions] = useState<string[]>([]);
   const [durationSec, setDurationSec] = useState(0);
-  // settings
+  // settings (on mobile phones, keep MediaRecorder off by default so OS mic isn't locked away from SpeechRecognition)
   const [patientLang, setPatientLang] = useState<Language>('vi');
   const [handsFree, setHandsFree] = useState(true);
   const [rate, setRate] = useState(0.95);
-  const [recordAudio, setRecordAudio] = useState(true);
-  const [endSilence, setEndSilence] = useState(2500);
-  const [micGain, setMicGain] = useState(1.6);
-  const [noiseSup, setNoiseSup] = useState(true);
+  const [recordAudio, setRecordAudio] = useState(() => !isMobileBrowser());
+  const [endSilence, setEndSilence] = useState(3000);
+  const [micGain, setMicGain] = useState(2.2);
+  const [noiseSup, setNoiseSup] = useState(false);
   const [mics, setMics] = useState<MicDevice[]>([]);
   const [micId, setMicId] = useState('');
   const [consentOpen, setConsentOpen] = useState(false);
@@ -226,6 +227,8 @@ export function useConsultation(
     }
     const current = qRef.current;
     const long = current ? LONG_ANSWER.has(current.kind) : false;
+    stopSpeaking();
+    unlockAudio();
     listenRef.current?.cancel();
     setPartial('');
     setHeard(false);
@@ -244,11 +247,43 @@ export function useConsultation(
           }
         },
         onError: (code) => {
+          if (code === 'audio-capture' && recRef.current) {
+            // Release MediaRecorder hardware lock so SpeechRecognition can hear the patient cleanly
+            const r = recRef.current;
+            recRef.current = null;
+            r.stop()
+              .then((blob) => {
+                if (blob) setAudio({ blob, url: URL.createObjectURL(blob), mime: r.mimeType });
+              })
+              .catch(() => {});
+            setRecordAudio(false);
+            setNotice(
+              uiLang === 'vi'
+                ? 'Đã tự động tắt ghi file âm thanh để nhường micro cho nhận dạng giọng nói nhạy hơn.'
+                : 'Paused background audio file recording so speech recognition has full microphone access.'
+            );
+            window.setTimeout(() => {
+              if (phaseRef.current === 'listening' || phaseRef.current === 'awaiting') listen();
+            }, 350);
+            return;
+          }
           if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
             setNotice(
               uiLang === 'vi'
                 ? 'Trình duyệt chặn hoặc không tìm thấy micro. Hãy cho phép micro (biểu tượng ổ khóa trên thanh địa chỉ) hoặc gõ câu trả lời.'
                 : 'Microphone blocked or missing — allow it, or type the answer.'
+            );
+          } else if (code === 'network') {
+            setNotice(
+              uiLang === 'vi'
+                ? 'Mạng yếu khi nhận dạng giọng nói — hãy nói rõ gần micro hoặc gõ câu trả lời.'
+                : 'Weak network during speech recognition — speak clearly or type the answer.'
+            );
+          } else if (code === 'start_failed') {
+            setNotice(
+              uiLang === 'vi'
+                ? 'Chưa mở được micro tự động — bấm nút 🎙 màu đỏ/xanh để bắt đầu nói.'
+                : 'Tap the 🎙 button to start speaking.'
             );
           }
         },
@@ -264,7 +299,7 @@ export function useConsultation(
           } else if (retryRef.current < 1 && handsFreeRef.current) {
             retryRef.current += 1;
             setPhaseBoth('asking');
-            speakDoctor(say('retry'), () => window.setTimeout(listen, 250));
+            speakDoctor(say('retry'), () => window.setTimeout(listen, 480));
           } else {
             retryRef.current = 0;
             setPhaseBoth('awaiting');
@@ -272,9 +307,9 @@ export function useConsultation(
         },
       },
       {
-        initialTimeoutMs: long ? 12000 : 9000,
-        endSilenceMs: long ? endSilenceRef.current + 900 : endSilenceRef.current,
-        maxMs: long ? 120000 : 45000,
+        initialTimeoutMs: long ? 20000 : 15000,
+        endSilenceMs: long ? endSilenceRef.current + 1000 : endSilenceRef.current,
+        maxMs: long ? 120000 : 60000,
       }
     );
     listenRef.current = handle;
@@ -295,7 +330,7 @@ export function useConsultation(
     if (next.kind === 'location' && stRef.current.regions.length) pointTo(stRef.current.regions, 'patient');
     speakDoctor(prefix ? `${prefix} ${main}` : main, () => {
       if (phaseRef.current !== 'asking') return;
-      if (handsFreeRef.current) window.setTimeout(listen, 250);
+      if (handsFreeRef.current) window.setTimeout(listen, 480);
       else setPhaseBoth('awaiting');
     });
   }

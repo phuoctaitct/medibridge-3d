@@ -1170,9 +1170,53 @@ interface MinimalRecognition {
   start: () => void;
   stop: () => void;
   abort: () => void;
+  onaudiostart?: (() => void) | null;
+  onsoundstart?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
   onresult: ((ev: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((ev: { error: string }) => void) | null;
   onend: (() => void) | null;
+}
+
+export function isMobileBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+/**
+ * Merges a new speech recognition segment onto previously committed text while
+ * stripping overlapping prefixes that Android Chrome occasionally repeats.
+ */
+export function mergeTranscript(committed: string, nextPart: string): string {
+  const prev = committed.replace(/\s+/g, ' ').trim();
+  const next = nextPart.replace(/\s+/g, ' ').trim();
+  if (!prev) return next;
+  if (!next) return prev;
+  const prevLower = prev.toLocaleLowerCase('vi');
+  const nextLower = next.toLocaleLowerCase('vi');
+  if (nextLower === prevLower || prevLower.endsWith(nextLower)) return prev;
+  if (nextLower.startsWith(prevLower)) return next;
+
+  // Check word-level suffix/prefix overlap (up to 6 words)
+  const prevWords = prev.split(' ');
+  const nextWords = next.split(' ');
+  const maxOverlap = Math.min(6, prevWords.length, nextWords.length);
+  for (let k = maxOverlap; k >= 1; k -= 1) {
+    const tail = prevWords.slice(-k).join(' ').toLocaleLowerCase('vi');
+    const head = nextWords.slice(0, k).join(' ').toLocaleLowerCase('vi');
+    if (tail === head) {
+      return `${prev} ${nextWords.slice(k).join(' ')}`.trim();
+    }
+  }
+  return `${prev} ${next}`.trim();
+}
+
+function pickBestAlternative(res: ArrayLike<{ transcript: string }>): string {
+  for (let i = 0; i < res.length; i += 1) {
+    const t = res[i]?.transcript?.trim();
+    if (t) return t;
+  }
+  return '';
 }
 
 export function isSpeechRecognitionSupported(): boolean {
@@ -1211,18 +1255,20 @@ export function startListening(
   const rec = new Ctor();
   rec.lang = lang === 'vi' ? 'vi-VN' : 'en-IN';
   rec.interimResults = true;
-  rec.continuous = Boolean(opts.continuous);
-  rec.maxAlternatives = 1;
+  rec.continuous = isMobileBrowser() ? false : Boolean(opts.continuous);
+  rec.maxAlternatives = 3;
   rec.onresult = (ev) => {
     let interim = '';
     let finalText = '';
     for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
       const r = ev.results[i];
-      if (r.isFinal) finalText += r[0].transcript;
-      else interim += r[0].transcript;
+      const phrase = pickBestAlternative(r);
+      if (!phrase) continue;
+      if (r.isFinal) finalText += `${phrase} `;
+      else interim += `${phrase} `;
     }
-    if (interim) handlers.onPartial?.(interim);
-    if (finalText) handlers.onFinal(finalText.trim().slice(0, MAX_INPUT_LEN));
+    if (interim.trim()) handlers.onPartial?.(interim.trim());
+    if (finalText.trim()) handlers.onFinal(finalText.trim().slice(0, MAX_INPUT_LEN));
   };
   rec.onerror = (ev) => handlers.onError?.(ev.error);
   rec.onend = () => handlers.onEnd?.();
@@ -1242,13 +1288,13 @@ export function startListening(
 }
 
 /* ---------------- Robust listening session (encounter mode) ----------------
- * Fixes for answers being cut off:
- *  - waits up to `initialTimeoutMs` for the patient to START speaking;
- *  - only after speech has begun does a pause of `endSilenceMs` end the turn;
- *  - always continuous, so a mid-sentence pause does not end recognition;
- *  - interim (not yet final) words are kept when the turn ends;
- *  - if the browser ends recognition by itself (silence, network, ~60 s cap)
- *    the session restarts transparently and keeps the text already heard.
+ * Fixes for answers being missed or cut off on mobile & desktop:
+ *  - waits up to `initialTimeoutMs` (15–20 s) for the patient to START speaking;
+ *  - extends immediately on `onsoundstart` / `onspeechstart` before cloud STT returns text;
+ *  - uses single-utterance mode + transparent restart on mobile Chrome/Safari to avoid
+ *    Android's broken `continuous=true` duplication/stall bug;
+ *  - deduplicates overlapping prefixes via `mergeTranscript`;
+ *  - preserves interim words when ending the turn.
  */
 export interface ListeningSession {
   /** End the turn now and deliver what has been heard. */
@@ -1267,9 +1313,10 @@ export function createListeningSession(
   },
   opts: { initialTimeoutMs?: number; endSilenceMs?: number; maxMs?: number } = {}
 ): ListeningSession {
-  const initialTimeout = opts.initialTimeoutMs ?? 8000;
-  const endSilence = opts.endSilenceMs ?? 2200;
-  const maxMs = opts.maxMs ?? 90000;
+  const initialTimeout = opts.initialTimeoutMs ?? 15000;
+  const endSilence = opts.endSilenceMs ?? 3000;
+  const maxMs = opts.maxMs ?? 120000;
+  const mobile = isMobileBrowser();
   const w = window as unknown as {
     SpeechRecognition?: new () => MinimalRecognition;
     webkitSpeechRecognition?: new () => MinimalRecognition;
@@ -1285,13 +1332,18 @@ export function createListeningSession(
   let currentFinal = ''; // finals of the live instance
   let currentInterim = '';
   let heardSpeech = false;
+  let heardSound = false;
   let closed = false;
   let restarts = 0;
+  let abortedCount = 0;
   let rec: MinimalRecognition | null = null;
   let timer: number | null = null;
   const startedAt = Date.now();
 
-  const fullText = () => `${committed} ${currentFinal} ${currentInterim}`.replace(/\s+/g, ' ').trim();
+  const fullText = () => {
+    const live = mergeTranscript(currentFinal, currentInterim);
+    return mergeTranscript(committed, live);
+  };
   const clear = () => {
     if (timer) window.clearTimeout(timer);
     timer = null;
@@ -1327,10 +1379,25 @@ export function createListeningSession(
     rec = r;
     r.lang = lang === 'vi' ? 'vi-VN' : 'en-IN';
     r.interimResults = true;
-    r.continuous = true;
-    r.maxAlternatives = 1;
+    // On mobile Android/iOS, continuous=false + transparent onend restart is vastly more reliable
+    r.continuous = !mobile;
+    r.maxAlternatives = 3;
     currentFinal = '';
     currentInterim = '';
+
+    const noteVoiceActivity = () => {
+      if (rec !== r || closed) return;
+      if (!heardSound) {
+        heardSound = true;
+        handlers.onSpeechStart?.();
+      }
+      // Give cloud STT plenty of time to return interim tokens while patient is talking
+      arm(Math.max(endSilence + 2000, 4800));
+    };
+
+    r.onsoundstart = noteVoiceActivity;
+    r.onspeechstart = noteVoiceActivity;
+
     r.onresult = (ev) => {
       if (rec !== r) return;
       let fin = '';
@@ -1338,41 +1405,63 @@ export function createListeningSession(
       // rebuild from all results of this instance: robust to resultIndex quirks
       for (let i = 0; i < ev.results.length; i += 1) {
         const res = ev.results[i];
-        if (res.isFinal) fin += `${res[0].transcript} `;
-        else interim += `${res[0].transcript} `;
+        const phrase = pickBestAlternative(res);
+        if (!phrase) continue;
+        if (res.isFinal) fin = mergeTranscript(fin, phrase);
+        else interim = mergeTranscript(interim, phrase);
       }
       const wasFinalGrowth = fin.trim().length > currentFinal.trim().length;
       currentFinal = fin.trim();
       currentInterim = interim.trim();
       if (!heardSpeech && fullText()) {
         heardSpeech = true;
+        heardSound = true;
         handlers.onSpeechStart?.();
       }
       handlers.onText(fullText(), wasFinalGrowth);
       if (heardSpeech) arm(endSilence);
       if (Date.now() - startedAt > maxMs) finish();
     };
+
     r.onerror = (ev) => {
       if (rec !== r) return;
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
         handlers.onError?.(ev.error);
         rec = null;
         deliver();
+        return;
       }
-      // 'no-speech', 'network', 'aborted' → handled by onend restart
+      if (ev.error === 'network') {
+        handlers.onError?.('network');
+      }
+      if (ev.error === 'aborted') {
+        abortedCount += 1;
+        if (abortedCount >= 2 && !heardSpeech) {
+          handlers.onError?.('audio-capture');
+          rec = null;
+          deliver();
+        }
+      }
+      // 'no-speech' and transient aborts → handled cleanly by onend restart
     };
+
     r.onend = () => {
       if (rec !== r || closed) return;
       // Browser stopped on its own: keep what we heard and listen again
-      committed = `${committed} ${currentFinal} ${currentInterim}`.trim();
+      const live = mergeTranscript(currentFinal, currentInterim);
+      committed = mergeTranscript(committed, live);
       currentFinal = '';
       currentInterim = '';
       const elapsed = Date.now() - startedAt;
-      if (restarts < 8 && elapsed < maxMs && (!heardSpeech || elapsed < maxMs)) {
+      if (restarts < 14 && elapsed < maxMs) {
         restarts += 1;
-        window.setTimeout(start, 120);
-      } else deliver();
+        // Shorter restart delay on mobile so continuous conversation feels seamless
+        window.setTimeout(start, mobile ? 90 : 120);
+      } else {
+        deliver();
+      }
     };
+
     try {
       r.start();
     } catch {
@@ -1385,7 +1474,7 @@ export function createListeningSession(
             deliver();
           }
         }
-      }, 250);
+      }, 280);
     }
   }
 

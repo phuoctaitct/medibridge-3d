@@ -294,6 +294,12 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
                 </div>
               )}
 
+              {phase === 'awaiting' && c.sttOk && (
+                <button type="button" className="bvp-retry-mic" onClick={c.listen}>
+                  🎙 {vi ? 'Chưa nghe rõ — Bấm để nói lại' : 'Tap to speak again'}
+                </button>
+              )}
+
               {running && phase !== 'greeting' && (
                 <div className="enc-answer">
                   {q?.kind === 'yesno' && (
@@ -339,35 +345,41 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
               <div className="enc-controls">
                 {running && (
                   <>
-                    <label className="enc-toggle">
-                      <input type="checkbox" checked={c.handsFree} onChange={(e) => c.setHandsFree(e.target.checked)} />
-                      {vi ? 'Rảnh tay (tự nghe sau khi hỏi)' : 'Hands-free'}
-                    </label>
-                    <label className="enc-toggle">
-                      {vi ? 'Tốc độ' : 'Rate'}
-                      <input type="range" min={0.75} max={1.2} step={0.05} value={c.rate} onChange={(e) => c.setRate(Number(e.target.value))} />
-                    </label>
-                    <label className="enc-toggle">
-                      {vi ? 'Chờ khi ngừng nói' : 'End-of-turn pause'}
-                      <select value={c.endSilence} onChange={(e) => c.setEndSilence(Number(e.target.value))}>
-                        {SILENCE_OPTIONS.map((o) => (
-                          <option key={o.ms} value={o.ms}>{vi ? o.vi : o.en}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {c.recordAudio && (
-                      <label className="enc-toggle">
-                        {vi ? 'Độ nhạy ghi âm' : 'Recording gain'}
-                        <input type="range" min={0.8} max={4} step={0.2} value={c.micGain} onChange={(e) => c.setMicGain(Number(e.target.value))} />
-                        <b>×{c.micGain.toFixed(1)}</b>
-                      </label>
-                    )}
-                    {phase === 'paused' ? (
-                      <button type="button" className="secondary-btn" onClick={c.resume}>▶ {vi ? 'Tiếp tục' : 'Resume'}</button>
-                    ) : (
-                      <button type="button" className="secondary-btn" onClick={c.pause}>⏸ {vi ? 'Tạm dừng' : 'Pause'}</button>
-                    )}
-                    <button type="button" className="enc-finish" onClick={() => c.finish(false)}>■ {vi ? 'Kết thúc & lập báo cáo' : 'Finish & report'}</button>
+                    <div className="enc-controls-main">
+                      {phase === 'paused' ? (
+                        <button type="button" className="secondary-btn" onClick={c.resume}>▶ {vi ? 'Tiếp tục' : 'Resume'}</button>
+                      ) : (
+                        <button type="button" className="secondary-btn" onClick={c.pause}>⏸ {vi ? 'Tạm dừng' : 'Pause'}</button>
+                      )}
+                      <button type="button" className="enc-finish" onClick={() => c.finish(false)}>■ {vi ? 'Kết thúc & lập báo cáo' : 'Finish & report'}</button>
+                    </div>
+                    <details className="enc-settings-fold">
+                      <summary>⚙ {vi ? 'Tùy chỉnh micro & tốc độ đọc' : 'Voice & mic settings'}</summary>
+                      <div className="enc-settings-grid">
+                        <label className="enc-toggle">
+                          <input type="checkbox" checked={c.handsFree} onChange={(e) => c.setHandsFree(e.target.checked)} />
+                          <span>{vi ? 'Rảnh tay (tự nghe sau khi hỏi)' : 'Hands-free'}</span>
+                        </label>
+                        <label className="enc-toggle">
+                          <span>{vi ? 'Tốc độ đọc' : 'Rate'}</span>
+                          <input type="range" min={0.75} max={1.2} step={0.05} value={c.rate} onChange={(e) => c.setRate(Number(e.target.value))} />
+                        </label>
+                        <label className="enc-toggle">
+                          <span>{vi ? 'Chờ khi ngừng nói' : 'End-of-turn pause'}</span>
+                          <select value={c.endSilence} onChange={(e) => c.setEndSilence(Number(e.target.value))}>
+                            {SILENCE_OPTIONS.map((o) => (
+                              <option key={o.ms} value={o.ms}>{vi ? o.vi : o.en}</option>
+                            ))}
+                          </select>
+                        </label>
+                        {c.recordAudio && (
+                          <label className="enc-toggle">
+                            <span>{vi ? 'Độ nhạy ghi âm' : 'Gain'} <b>×{c.micGain.toFixed(1)}</b></span>
+                            <input type="range" min={0.8} max={4} step={0.2} value={c.micGain} onChange={(e) => c.setMicGain(Number(e.target.value))} />
+                          </label>
+                        )}
+                      </div>
+                    </details>
                   </>
                 )}
                 {phase === 'done' && (

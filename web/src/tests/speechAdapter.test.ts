@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCloudTtsUrl,
+  mergeTranscript,
   normalizeForSpeech,
   numberToVietnamese,
   splitForCloudTts,
@@ -42,5 +43,16 @@ describe('speechAdapter Cloud TTS & Normalization', () => {
     const enNorm = normalizeForSpeech('Pain NRS 8/10 after 500mg.', 'en');
     expect(enNorm).toContain('8 out of 10');
     expect(enNorm).toContain('500 milligrams');
+  });
+
+  it('deduplicates overlapping Android Chrome speech recognition segments cleanly', () => {
+    expect(mergeTranscript('tôi bị đau bụng', 'tôi bị đau bụng dưới bên phải')).toBe(
+      'tôi bị đau bụng dưới bên phải'
+    );
+    expect(mergeTranscript('đau bụng dưới', 'bụng dưới bên phải từ sáng')).toBe(
+      'đau bụng dưới bên phải từ sáng'
+    );
+    expect(mergeTranscript('dạ có sốt', 'dạ có sốt')).toBe('dạ có sốt');
+    expect(mergeTranscript('tôi tên là Nam', 'năm mươi tuổi')).toBe('tôi tên là Nam năm mươi tuổi');
   });
 });

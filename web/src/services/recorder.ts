@@ -55,10 +55,9 @@ export async function startRecorder(opts: RecorderOptions = {}): Promise<Encount
     audio: {
       deviceId: opts.deviceId ? { exact: opts.deviceId } : undefined,
       echoCancellation: true,
-      noiseSuppression: opts.noiseSuppression ?? true,
+      noiseSuppression: opts.noiseSuppression ?? false,
       autoGainControl: true,
       channelCount: 1,
-      sampleRate: 48000,
     },
   });
 
@@ -75,7 +74,7 @@ export async function startRecorder(opts: RecorderOptions = {}): Promise<Encount
       ctx = new AC();
       const src = ctx.createMediaStreamSource(stream);
       gainNode = ctx.createGain();
-      gainNode.gain.value = Math.min(4, Math.max(0.5, opts.gain ?? 1.6));
+      gainNode.gain.value = Math.min(4, Math.max(0.5, opts.gain ?? 2.2));
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -30;
       comp.knee.value = 20;
@@ -123,7 +122,7 @@ export async function startRecorder(opts: RecorderOptions = {}): Promise<Encount
         const v = (buf[i] - 128) / 128;
         sum += v * v;
       }
-      return Math.min(1, Math.sqrt(sum / buf.length) * 4);
+      return Math.min(1, Math.sqrt(sum / buf.length) * 5.5);
     },
     pause: () => {
       if (rec.state === 'recording') {

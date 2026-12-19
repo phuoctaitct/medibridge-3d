@@ -123,8 +123,10 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
             <div className="bvp-consult">
               <StepBar step={c.step} lang={lang} />
               <div className="bvp-status-row">
-                <strong className={c.running ? 'rec' : ''}>{c.running ? '● REC' : '■'} {formatClock(elapsed)}</strong>
-                <span className="bvp-meter" ref={meterRef} aria-hidden="true" />
+                <strong className={c.running ? 'rec' : ''}>
+                  {c.running ? (c.recordAudio ? '● REC' : '🎙 LIVE') : '■'} {formatClock(elapsed)}
+                </strong>
+                <span className={`bvp-meter ${phase === 'listening' && !c.recordAudio ? 'pulsing' : ''}`} ref={meterRef} aria-hidden="true" />
                 <span className="bvp-lang">{en ? 'EN' : 'VI'}</span>
                 {(d.name || d.age !== null || d.sex) && (
                   <span className="bvp-who">
@@ -163,11 +165,19 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
 
               {phase === 'listening' && (
                 <div className="bvp-listen" data-heard={c.heard}>
-                  <span>{c.heard ? (vi ? 'Đang ghi lời người bệnh…' : 'Capturing…') : vi ? `Mời trả lời (${en ? 'tiếng Anh' : 'tiếng Việt'})…` : 'Waiting for the answer…'}</span>
-                  <button type="button" className="primary-btn" data-testid="bvp-stop" onClick={c.finishTurn}>
+                  <span className="bvp-listen-status">
+                    <i className="bvp-listen-dot" aria-hidden="true" />
+                    <span>{c.heard ? (vi ? 'Đang nghe rõ… nói hết câu rồi bấm Xong' : 'Hearing you clearly…') : vi ? `Đang nghe (${en ? 'EN' : 'VI'}) — nói rõ gần micro…` : `Listening (${en ? 'EN' : 'VI'})…`}</span>
+                  </span>
+                  <button type="button" className="primary-btn inline-btn bvp-done-btn" data-testid="bvp-stop" onClick={c.finishTurn}>
                     {vi ? 'Nói xong ✓' : 'Done ✓'}
                   </button>
                 </div>
+              )}
+              {phase === 'awaiting' && c.sttOk && (
+                <button type="button" className="bvp-retry-mic" onClick={c.listen}>
+                  🎙 {vi ? 'Bấm để nói câu trả lời' : 'Tap to speak your answer'}
+                </button>
               )}
               {phase === 'greeting' && <p className="bvp-hint">👋 {vi ? 'Bác sĩ đang chào hỏi người bệnh…' : 'The doctor is greeting the patient…'}</p>}
 
