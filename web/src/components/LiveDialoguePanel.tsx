@@ -293,16 +293,23 @@ export const LiveDialoguePanel: React.FC<LiveDialoguePanelProps> = ({
               {englishBridgeEnabled ? 'ON' : 'OFF'}
             </button>
           </div>
-          {voiceAvail.supported && !voiceAvail.viNatural && (
+          {voiceAvail.cloudTtsAvailable && !voiceAvail.viNatural && (
             <small className="voice-tip">
               {lang === 'vi'
-                ? 'Mẹo: mở bằng Microsoft Edge để dùng giọng neural HoaiMy (nữ) / NamMinh (nam) tự nhiên như người thật.'
-                : 'Tip: open in Microsoft Edge to use the natural HoaiMy / NamMinh neural Vietnamese voices.'}
+                ? '🔊 Giọng đọc trực tuyến MediBridge (VI/EN-IN) đang sẵn sàng trên mọi trình duyệt & điện thoại.'
+                : '🔊 MediBridge Cloud Audio (VI / EN-IN) is active across all browsers & mobile devices.'}
+            </small>
+          )}
+          {voiceAvail.supported && !voiceAvail.viNatural && !voiceAvail.cloudTtsAvailable && (
+            <small className="voice-tip">
+              {lang === 'vi'
+                ? 'Đang ngoại tuyến · Kết nối mạng hoặc dùng Microsoft Edge để có giọng tiếng Việt tự nhiên.'
+                : 'Offline mode · Connect to the internet or use Microsoft Edge for natural Vietnamese voices.'}
             </small>
           )}
           {voiceAvail.viVoice && (
             <small className="muted-sm">
-              {lang === 'vi' ? 'Giọng tiếng Việt khả dụng: ' : 'Detected Vietnamese voice: '}
+              {lang === 'vi' ? 'Giọng thiết bị dự phòng: ' : 'Device fallback voice: '}
               {voiceAvail.viVoice}
               {voiceAvail.enVoice ? ` · EN: ${voiceAvail.enVoice}` : ''}
             </small>

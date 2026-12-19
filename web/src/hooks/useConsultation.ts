@@ -13,6 +13,7 @@ import {
   isSpeechRecognitionSupported,
   speakText,
   stopSpeaking,
+  unlockAudio,
   type ListeningSession,
 } from '../services/speechAdapter';
 import { isRecordingSupported, listMicrophones, startRecorder, type EncounterRecorder, type MicDevice } from '../services/recorder';
@@ -375,6 +376,7 @@ export function useConsultation(
     genRef.current += 1;
     cancelListening();
     stopSpeaking();
+    unlockAudio();
     qRef.current = null;
     setQ(null);
     setConsentOpen(false);

@@ -7,6 +7,7 @@ import {
   SpeechQueueItem,
   startListening,
   stopSpeaking,
+  unlockAudio,
 } from '../services/speechAdapter';
 import {
   coverage,
@@ -115,7 +116,7 @@ export function Patient({ id, vi }: { id: string; vi: boolean }) {
     if (enBridge) queue.push({ text: line.en, lang: 'en', role: 'student_en', emotion: 'neutral' });
     const res = speakSequence(queue, rate, () => setSpeaking(false), () => {
       setSpeaking(false);
-      setNotice(vi ? 'Không phát được giọng Việt. Hãy mở bằng Microsoft Edge.' : 'Vietnamese voice unavailable. Try Microsoft Edge.');
+      setNotice(vi ? 'Không phát được âm thanh lúc này. Vui lòng kiểm tra kết nối mạng hoặc loa thiết bị.' : 'Audio playback unavailable right now. Please check your network connection or device volume.');
     });
     if (!res.ok) {
       setSpeaking(false);
@@ -127,6 +128,7 @@ export function Patient({ id, vi }: { id: string; vi: boolean }) {
     const text = input.trim().slice(0, 300);
     if (!text || !persona || !state) return;
     stopSpeaking();
+    unlockAudio();
     setSpeaking(false);
     const { state: next, reply } = respond(persona, state, text);
     setChat((c) => [...c, { id: turnId.current++, who: 'student', text }]);
@@ -268,11 +270,11 @@ export function Patient({ id, vi }: { id: string; vi: boolean }) {
           </div>
         </header>
 
-        {!voiceAvail.viNatural && voiceAvail.supported && (
+        {!voiceAvail.viNatural && !voiceAvail.cloudTtsAvailable && voiceAvail.supported && (
           <div className="vp-voice-tip" role="note">
             {vi
-              ? `${voiceAvail.viVoice ? `Giọng hiện tại: ${voiceAvail.viVoice} (giọng máy).` : 'Trình duyệt này chưa có giọng tiếng Việt.'} Mở ứng dụng bằng Microsoft Edge để nghe giọng HoaiMy / NamMinh tự nhiên như người thật.`
-              : `${voiceAvail.viVoice ? `Current voice: ${voiceAvail.viVoice} (robotic).` : 'No Vietnamese voice in this browser.'} Open in Microsoft Edge for natural HoaiMy / NamMinh neural voices.`}
+              ? `${voiceAvail.viVoice ? `Giọng hiện tại: ${voiceAvail.viVoice} (ngoại tuyến).` : 'Đang ngoại tuyến và trình duyệt chưa có giọng tiếng Việt.'} Hãy kết nối mạng để dùng giọng đọc trực tuyến MediBridge.`
+              : `${voiceAvail.viVoice ? `Current voice: ${voiceAvail.viVoice} (offline).` : 'Offline with no Vietnamese voice in this browser.'} Connect to the internet for MediBridge online speech.`}
           </div>
         )}
 

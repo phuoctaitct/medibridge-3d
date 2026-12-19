@@ -2,6 +2,7 @@
    (from the 3D body tab or the AI exam tab). */
 import type { Language } from '../types/clinical';
 import type { Consultation } from '../hooks/useConsultation';
+import { unlockAudio } from '../services/speechAdapter';
 import { useEffect, useState } from 'react';
 
 export const SILENCE_OPTIONS: Array<{ ms: number; vi: string; en: string }> = [
@@ -90,7 +91,7 @@ export function ConsultConsent({ c, lang }: { c: Consultation; lang: Language })
         </label>
         <div className="enc-modal-actions">
           <button type="button" className="secondary-btn" onClick={() => c.setConsentOpen(false)}>{vi ? 'Huỷ' : 'Cancel'}</button>
-          <button type="button" className="primary-btn" disabled={!ok} onClick={() => c.begin()}>{vi ? 'Đồng ý & bắt đầu' : 'Agree & start'}</button>
+          <button type="button" className="primary-btn" disabled={!ok} onClick={() => { unlockAudio(); c.begin(); }}>{vi ? 'Đồng ý & bắt đầu' : 'Agree & start'}</button>
         </div>
       </div>
     </div>

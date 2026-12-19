@@ -40,6 +40,8 @@ export interface VoiceAvailability {
   /** True when the best Vietnamese voice is a neural / online natural voice. */
   viNatural: boolean;
   viVoiceCount: number;
+  /** True when the MediBridge server /api/tts MP3 audio endpoint can be used. */
+  cloudTtsAvailable: boolean;
 }
 
 export interface SttAdapterStatus {
@@ -140,9 +142,27 @@ function pickBestVoice(
   return best;
 }
 
+function isOnlineBrowser(): boolean {
+  if (typeof window === 'undefined') return false;
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
+function isEdgeNeuralVoice(v: SpeechSynthesisVoice | undefined): boolean {
+  return Boolean(v && /microsoft.*(natural|neural|online)/i.test(v.name));
+}
+
 export function getVoiceAvailability(): VoiceAvailability {
+  const cloudTtsAvailable = isOnlineBrowser() && typeof Audio !== 'undefined';
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return { supported: false, viVoice: null, enVoice: null, totalVoices: 0, viNatural: false, viVoiceCount: 0 };
+    return {
+      supported: cloudTtsAvailable,
+      viVoice: null,
+      enVoice: null,
+      totalVoices: 0,
+      viNatural: false,
+      viVoiceCount: 0,
+      cloudTtsAvailable,
+    };
   }
   const voices = window.speechSynthesis.getVoices();
   const vi = pickBestVoice(voices, 'vi', 'doctor');
@@ -154,6 +174,7 @@ export function getVoiceAvailability(): VoiceAvailability {
     totalVoices: voices.length,
     viNatural: Boolean(vi && isNaturalVoice(vi)),
     viVoiceCount: voices.filter((v) => v.lang.toLowerCase().startsWith('vi')).length,
+    cloudTtsAvailable,
   };
 }
 
@@ -319,44 +340,482 @@ function planProsody(
 /* Keep references to live utterances: Chrome garbage-collects them otherwise and onend never fires. */
 const liveUtterances = new Set<SpeechSynthesisUtterance>();
 
+/* ------------------------------------------------------------------ */
+/*  Persistent HTML5 Audio + AudioContext unlock & Cloud /api/tts      */
+/*  Guarantees crisp Vietnamese & English speech on Vercel across      */
+/*  Chrome, Safari, iOS, Android, Firefox, Edge & in-app WebViews.     */
+/* ------------------------------------------------------------------ */
+
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+const MAX_CLOUD_CHUNK_LEN = 160;
+const MAX_BLOB_CACHE_ENTRIES = 40;
+
+let sharedAudio: HTMLAudioElement | null = null;
+let sharedAudioCtx: AudioContext | null = null;
+let audioUnlocked = false;
+let cloudAudioActive = false;
+let cloudRetryAfter = 0;
+let nativeNeuralDegraded = false;
+let activeQueueToken = 0;
+
+const audioBlobCache = new Map<string, string>();
+const inflightPrefetch = new Set<string>();
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+    sharedAudio.setAttribute('playsinline', '');
+    sharedAudio.setAttribute('webkit-playsinline', '');
+  }
+  return sharedAudio;
+}
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+/**
+ * Synchronously unlocks Web Audio, HTML5 <audio>, and speechSynthesis inside a
+ * user gesture so subsequent async or multi-turn speech never hits autoplay locks.
+ */
+export function unlockAudio(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
+  } catch {
+    /* ignore */
+  }
+  if (!audioUnlocked && !cloudAudioActive) {
+    const audio = getSharedAudio();
+    if (audio && audio.paused) {
+      audioUnlocked = true;
+      audio.muted = true;
+      audio.src = SILENT_WAV_DATA_URI;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (audio.src === SILENT_WAV_DATA_URI && !cloudAudioActive) {
+            audio.pause();
+            audio.currentTime = 0;
+            audio.muted = false;
+          }
+        }).catch(() => {
+          if (audio.src === SILENT_WAV_DATA_URI && !cloudAudioActive) {
+            audio.muted = false;
+            audioUnlocked = false;
+          }
+        });
+      } else {
+        audio.muted = false;
+      }
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const onFirstGesture = () => {
+    unlockAudio();
+    if (audioUnlocked) {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('touchstart', onFirstGesture, true);
+      window.removeEventListener('click', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    }
+  };
+  window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('click', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+}
+
+export function buildCloudTtsUrl(text: string, lang: Language, role: SpeakerRole = 'doctor'): string {
+  const ttsLang = lang === 'vi' ? 'vi' : role === 'student_en' ? 'en-IN' : 'en';
+  const base = API_BASE ? API_BASE.replace(/\/$/, '') : '';
+  return `${base}/api/tts?lang=${encodeURIComponent(ttsLang)}&text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Splits normalized speech text into natural sentence/clause chunks <= maxLen
+ * characters so /api/tts synthesizes quickly without truncating any word.
+ */
+export function splitForCloudTts(raw: string, lang: Language, maxLen = MAX_CLOUD_CHUNK_LEN): string[] {
+  const normalized = normalizeForSpeech(raw, lang);
+  if (!normalized) return [];
+
+  const pushWrapped = (segment: string, out: string[]) => {
+    const clean = segment.trim();
+    if (!clean) return;
+    if (clean.length <= maxLen) {
+      out.push(clean);
+      return;
+    }
+    const clauses = clean.split(/(?<=[,;:])\s+/);
+    let buf = '';
+    for (const clause of clauses) {
+      if (!clause.trim()) continue;
+      if (buf && buf.length + 1 + clause.length <= maxLen) {
+        buf = `${buf} ${clause}`;
+        continue;
+      }
+      if (buf) {
+        out.push(buf.trim());
+        buf = '';
+      }
+      if (clause.length <= maxLen) {
+        buf = clause;
+      } else {
+        const words = clause.split(/\s+/);
+        for (const w of words) {
+          if (!w) continue;
+          if (!buf) {
+            buf = w.slice(0, maxLen);
+          } else if (buf.length + 1 + w.length <= maxLen) {
+            buf = `${buf} ${w}`;
+          } else {
+            out.push(buf.trim());
+            buf = w.slice(0, maxLen);
+          }
+        }
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+  };
+
+  const sentences = normalized.match(/[^.!?…]+[.!?…]*/g) ?? [normalized];
+  const chunks: string[] = [];
+  for (const s of sentences) {
+    pushWrapped(s, chunks);
+  }
+  return chunks;
+}
+
+function rememberBlobUrl(key: string, blobUrl: string): void {
+  if (audioBlobCache.has(key)) {
+    URL.revokeObjectURL(blobUrl);
+    return;
+  }
+  if (audioBlobCache.size >= MAX_BLOB_CACHE_ENTRIES) {
+    const oldestKey = audioBlobCache.keys().next().value;
+    if (oldestKey) {
+      const oldUrl = audioBlobCache.get(oldestKey);
+      audioBlobCache.delete(oldestKey);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+    }
+  }
+  audioBlobCache.set(key, blobUrl);
+}
+
+function prefetchCloudAudio(url: string): void {
+  if (
+    typeof fetch === 'undefined' ||
+    typeof URL === 'undefined' ||
+    !URL.createObjectURL ||
+    audioBlobCache.has(url) ||
+    inflightPrefetch.has(url) ||
+    Date.now() < cloudRetryAfter
+  ) {
+    return;
+  }
+  inflightPrefetch.add(url);
+  fetch(url)
+    .then(async (res) => {
+      if (!res.ok) return;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('audio')) return;
+      const blob = await res.blob();
+      if (blob.size >= 256) {
+        rememberBlobUrl(url, URL.createObjectURL(blob));
+      }
+    })
+    .catch(() => {
+      /* prefetch failure is silent; actual playback handles fallback */
+    })
+    .finally(() => {
+      inflightPrefetch.delete(url);
+    });
+}
+
+function canUseCloudTts(): boolean {
+  return isOnlineBrowser() && typeof Audio !== 'undefined' && Date.now() >= cloudRetryAfter;
+}
+
+function stopSharedAudio(): void {
+  cloudAudioActive = false;
+  if (!sharedAudio) return;
+  try {
+    sharedAudio.onplaying = null;
+    sharedAudio.onended = null;
+    sharedAudio.onerror = null;
+    sharedAudio.pause();
+    sharedAudio.currentTime = 0;
+  } catch {
+    /* ignore */
+  }
+}
+
+interface CloudSegment {
+  itemIndex: number;
+  url: string;
+  playbackRate: number;
+  volume: number;
+  pauseAfterMs: number;
+  isFirstInItem: boolean;
+  isLastInItem: boolean;
+}
+
+function buildCloudSegments(items: SpeechQueueItem[], startIdx: number, baseRate: number): CloudSegment[] {
+  const segs: CloudSegment[] = [];
+  for (let idx = startIdx; idx < items.length; idx += 1) {
+    const item = items[idx];
+    const emotion = item.emotion ?? (item.role === 'doctor' ? 'warm' : 'neutral');
+    const prof = EMOTION_PROFILE[emotion];
+    const rate = Math.min(1.35, Math.max(0.72, (item.rate ?? baseRate) * prof.rate));
+    const parts = splitForCloudTts(item.text.slice(0, 1200), item.lang);
+    const nextItem = items[idx + 1];
+    parts.forEach((part, pi) => {
+      const isLastInItem = pi === parts.length - 1;
+      const isLastOverall = isLastInItem && idx === items.length - 1;
+      const pauseAfterMs = isLastOverall
+        ? 0
+        : isLastInItem
+          ? nextItem && nextItem.role !== item.role
+            ? 420
+            : 220
+          : 120;
+      segs.push({
+        itemIndex: idx,
+        url: buildCloudTtsUrl(part, item.lang, item.role),
+        playbackRate: rate,
+        volume: prof.volume,
+        pauseAfterMs,
+        isFirstInItem: pi === 0,
+        isLastInItem,
+      });
+    });
+  }
+  return segs;
+}
+
+function playCloudItems(
+  items: SpeechQueueItem[],
+  startIdx: number,
+  baseRate: number,
+  isCurrent: () => boolean,
+  handlers: {
+    onDone: () => void;
+    onFallbackToNative: (failedItemIdx: number) => void;
+    onHardError: () => void;
+  }
+): boolean {
+  const audio = getSharedAudio();
+  if (!audio) return false;
+  const segs = buildCloudSegments(items, startIdx, baseRate);
+  if (!segs.length) {
+    handlers.onDone();
+    return true;
+  }
+
+  let watchdog: number | null = null;
+  const clearWatchdog = () => {
+    if (watchdog !== null) {
+      window.clearTimeout(watchdog);
+      watchdog = null;
+    }
+  };
+
+  const runSeg = (sIdx: number) => {
+    if (!isCurrent()) {
+      clearWatchdog();
+      return;
+    }
+    if (sIdx >= segs.length) {
+      clearWatchdog();
+      cloudAudioActive = false;
+      handlers.onDone();
+      return;
+    }
+    const seg = segs[sIdx];
+    const item = items[seg.itemIndex];
+    if (segs[sIdx + 1]) {
+      prefetchCloudAudio(segs[sIdx + 1].url);
+    }
+
+    let settled = false;
+    let startedThisSeg = false;
+    const failSegment = () => {
+      if (settled || !isCurrent()) return;
+      settled = true;
+      clearWatchdog();
+      stopSharedAudio();
+      cloudRetryAfter = Date.now() + 30_000;
+      handlers.onFallbackToNative(seg.itemIndex);
+    };
+
+    const markStarted = () => {
+      if (startedThisSeg || !isCurrent()) return;
+      startedThisSeg = true;
+      clearWatchdog();
+      audioUnlocked = true;
+      if (seg.isFirstInItem) {
+        item.onStart?.();
+      }
+    };
+
+    clearWatchdog();
+    watchdog = window.setTimeout(failSegment, 9000);
+
+    cloudAudioActive = true;
+    audio.onplaying = markStarted;
+    audio.onended = () => {
+      if (settled || !isCurrent()) return;
+      settled = true;
+      clearWatchdog();
+      if (seg.isLastInItem) {
+        item.onEnd?.();
+      }
+      if (seg.pauseAfterMs > 0) {
+        window.setTimeout(() => runSeg(sIdx + 1), seg.pauseAfterMs);
+      } else {
+        runSeg(sIdx + 1);
+      }
+    };
+    audio.onerror = failSegment;
+
+    const cached = audioBlobCache.get(seg.url);
+    audio.muted = false;
+    audio.volume = seg.volume;
+    audio.src = cached ?? seg.url;
+    try {
+      audio.playbackRate = seg.playbackRate;
+    } catch {
+      /* ignore unsupported playbackRate */
+    }
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (!isCurrent()) {
+            stopSharedAudio();
+            return;
+          }
+          markStarted();
+          // Cache audio in background for instant replay next time
+          if (!cached) prefetchCloudAudio(seg.url);
+        })
+        .catch((err) => {
+          if (!isCurrent()) return;
+          if (err && (err as { name?: string }).name === 'AbortError') return;
+          failSegment();
+        });
+    }
+  };
+
+  runSeg(0);
+  return true;
+}
+
 function speakChunks(
   chunks: ProsodyChunk[],
-  voice: SpeechSynthesisVoice,
+  voice: SpeechSynthesisVoice | undefined,
+  fallbackLang: Language,
   isCurrent: () => boolean,
   handlers: { onStart?: () => void; onDone: () => void; onError?: () => void }
 ): void {
   let started = false;
+  let startWatchdog: number | null = null;
+  const clearWatchdog = () => {
+    if (startWatchdog !== null) {
+      window.clearTimeout(startWatchdog);
+      startWatchdog = null;
+    }
+  };
+
   const run = (i: number) => {
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+      clearWatchdog();
+      return;
+    }
     if (i >= chunks.length) {
+      clearWatchdog();
       handlers.onDone();
       return;
     }
     const c = chunks[i];
     const u = new SpeechSynthesisUtterance(c.text);
-    u.voice = voice;
-    u.lang = voice.lang;
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    } else {
+      u.lang = fallbackLang === 'vi' ? 'vi-VN' : 'en-US';
+    }
     u.rate = c.rate;
     u.pitch = c.pitch;
     u.volume = c.volume;
     liveUtterances.add(u);
+
+    let failedEarly = false;
+    if (i === 0) {
+      clearWatchdog();
+      startWatchdog = window.setTimeout(() => {
+        if (!started && isCurrent()) {
+          failedEarly = true;
+          liveUtterances.delete(u);
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            /* ignore */
+          }
+          handlers.onError?.();
+        }
+      }, 2200);
+    }
+
     u.onstart = () => {
+      clearWatchdog();
       if (!started && isCurrent()) {
         started = true;
         handlers.onStart?.();
       }
     };
     u.onend = () => {
+      clearWatchdog();
       liveUtterances.delete(u);
-      if (!isCurrent()) return;
-      if (c.pauseAfterMs > 0) setTimeout(() => run(i + 1), c.pauseAfterMs);
+      if (failedEarly || !isCurrent()) return;
+      if (c.pauseAfterMs > 0) window.setTimeout(() => run(i + 1), c.pauseAfterMs);
       else run(i + 1);
     };
     u.onerror = (ev) => {
+      clearWatchdog();
       liveUtterances.delete(u);
-      if (!isCurrent()) return;
-      if ((ev as SpeechSynthesisErrorEvent).error === 'interrupted' || (ev as SpeechSynthesisErrorEvent).error === 'canceled') return;
-      if (i === 0) handlers.onError?.();
+      if (failedEarly || !isCurrent()) return;
+      const errCode = (ev as SpeechSynthesisErrorEvent).error;
+      if (errCode === 'interrupted' || errCode === 'canceled') return;
+      if (!started) {
+        failedEarly = true;
+        handlers.onError?.();
+        return;
+      }
       run(i + 1);
     };
     window.speechSynthesis.speak(u);
@@ -365,25 +824,33 @@ function speakChunks(
 }
 
 export function subscribeVoices(cb: (avail: VoiceAvailability) => void): () => void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  if (typeof window === 'undefined') {
     return () => {};
   }
   const handler = () => cb(getVoiceAvailability());
-  window.speechSynthesis.addEventListener?.('voiceschanged', handler);
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.addEventListener?.('voiceschanged', handler);
+  }
+  window.addEventListener('online', handler);
+  window.addEventListener('offline', handler);
   handler();
   return () => {
-    window.speechSynthesis.removeEventListener?.('voiceschanged', handler);
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', handler);
+    }
+    window.removeEventListener('online', handler);
+    window.removeEventListener('offline', handler);
   };
 }
 
 export function playSoftActivationTone(role: SpeakerRole = 'doctor'): void {
   if (typeof window === 'undefined') return;
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -392,19 +859,16 @@ export function playSoftActivationTone(role: SpeakerRole = 'doctor'): void {
     osc.frequency.setValueAtTime(startFreq, ctx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(endFreq, ctx.currentTime + 0.08);
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.05, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.045, ctx.currentTime + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.16);
-    setTimeout(() => ctx.close().catch(() => {}), 240);
   } catch {
     // Ignore autoplay restrictions
   }
 }
-
-let activeQueueToken = 0;
 
 function onlyOneVietnameseVoice(voices: SpeechSynthesisVoice[]): boolean {
   return voices.filter((v) => v.lang.toLowerCase().startsWith('vi')).length <= 1;
@@ -415,31 +879,23 @@ function unavailableMessage(lang: Language): TtsResult {
     ok: false,
     messageVi:
       lang === 'vi'
-        ? 'Chưa có giọng đọc tiếng Việt (vi-VN). Hãy mở bằng Microsoft Edge để có giọng HoaiMy/NamMinh tự nhiên.'
-        : 'Chưa có giọng đọc tiếng Anh trên thiết bị.',
+        ? 'Chưa phát được âm thanh tiếng Việt. Vui lòng kiểm tra kết nối mạng hoặc bật loa thiết bị.'
+        : 'Chưa phát được âm thanh tiếng Anh trên thiết bị.',
     messageEn:
       lang === 'vi'
-        ? 'No Vietnamese (vi-VN) voice. Open in Microsoft Edge for natural HoaiMy/NamMinh voices.'
-        : 'No English voice available on this device.',
+        ? 'Vietnamese audio unavailable. Please check your network connection or device audio.'
+        : 'English audio unavailable on this device.',
   };
 }
 
 /**
  * Speaks one utterance with human-like phrasing: breath-group pauses,
- * emotion-driven rate/pitch and distinct doctor/patient voices.
+ * emotion-driven rate/pitch and automatic Cloud MP3 (/api/tts) + Web Speech hybrid engine.
  */
 export function speakText(text: string, lang: Language, options: SpeakOptions = {}): TtsResult {
   const clean = text.trim().slice(0, 1200);
   if (!clean) {
     return { ok: false, messageVi: 'Không có nội dung để đọc.', messageEn: 'No text to read.' };
-  }
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    options.onError?.();
-    return {
-      ok: false,
-      messageVi: 'Thiết bị không hỗ trợ phát âm (Web Speech TTS không khả dụng).',
-      messageEn: 'Speech synthesis is unavailable on this device.',
-    };
   }
   return speakSequence(
     [
@@ -461,7 +917,10 @@ export function speakText(text: string, lang: Language, options: SpeakOptions = 
 
 /**
  * Speaks a natural back-and-forth multi-turn sequence (patient → optional EN
- * bridge → doctor) with human conversational beats between speakers.
+ * bridge → doctor) using the best available engine:
+ *  1. Microsoft Edge native neural voices (HoaiMy / NamMinh) when present & healthy
+ *  2. MediBridge Server Cloud TTS (/api/tts audio/mpeg) on Chrome, Safari, iOS, Android, etc.
+ *  3. Automatic bidirectional fallback to local Web Speech when offline or if cloud fails.
  */
 export function speakSequence(
   items: SpeechQueueItem[],
@@ -472,7 +931,7 @@ export function speakSequence(
   if (!items.length) {
     return { ok: false, messageVi: 'Không có hội thoại.', messageEn: 'Empty sequence.' };
   }
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  if (typeof window === 'undefined') {
     onSequenceEnd?.();
     return {
       ok: false,
@@ -481,118 +940,221 @@ export function speakSequence(
     };
   }
 
-  activeQueueToken += 1;
-  const myToken = activeQueueToken;
-  const isCurrent = () => myToken === activeQueueToken;
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  // Chrome sometimes stays paused after cancel()
-  synth.resume?.();
-
-  let voices = synth.getVoices();
-  const voicesPending = voices.length === 0;
-  const firstVoice = voicesPending ? undefined : pickBestVoice(voices, items[0].lang, items[0].role, items[0].sex);
-  if (!voicesPending && !firstVoice && items.length === 1) {
+  const hasNativeSynth = 'speechSynthesis' in window;
+  const cloudReady = canUseCloudTts();
+  if (!hasNativeSynth && !cloudReady) {
     onFirstError?.();
     onSequenceEnd?.();
     return unavailableMessage(items[0].lang);
   }
 
-  // Chrome drops a speak() issued in the same tick as cancel(); also keep the
-  // engine alive (Chrome's Google voices stop silently after ~15 s).
-  const keepAlive = window.setInterval(() => {
-    if (!isCurrent()) {
-      window.clearInterval(keepAlive);
-      return;
-    }
-    if (synth.paused) synth.resume();
-  }, 4000);
+  activeQueueToken += 1;
+  const myToken = activeQueueToken;
+  const isCurrent = () => myToken === activeQueueToken;
+
+  stopSharedAudio();
+  const synth = hasNativeSynth ? window.speechSynthesis : null;
+  const wasSpeakingNative = Boolean(synth && (synth.speaking || synth.pending));
+  if (synth && wasSpeakingNative) {
+    synth.cancel();
+    synth.resume?.();
+  }
+
+  let finished = false;
+  let keepAlive: number | null = null;
   const finish = () => {
-    window.clearInterval(keepAlive);
+    if (finished) return;
+    finished = true;
+    if (keepAlive !== null) {
+      window.clearInterval(keepAlive);
+      keepAlive = null;
+    }
     onSequenceEnd?.();
   };
 
-  const runIndex = (idx: number) => {
-    if (!isCurrent()) {
-      window.clearInterval(keepAlive);
-      return;
-    }
-    if (idx >= items.length) {
+  let voices = synth ? synth.getVoices() : [];
+  const firstVoice = synth ? pickBestVoice(voices, items[0].lang, items[0].role, items[0].sex) : undefined;
+
+  const startNativeFrom = (startIdx: number, allowCloudFallback: boolean) => {
+    if (!isCurrent()) return;
+    if (!synth) {
+      onFirstError?.();
       finish();
       return;
     }
-    const item = items[idx];
-    const voice = pickBestVoice(voices, item.lang, item.role, item.sex);
-    const single = item.lang === 'vi' && onlyOneVietnameseVoice(voices);
-    const chunks = voice
-      ? planProsody(
-          item.text.slice(0, 1200),
-          item.lang,
-          item.role,
-          item.rate ?? baseRate,
-          item.emotion ?? (item.role === 'doctor' ? 'warm' : 'neutral'),
-          isNaturalVoice(voice),
-          single
-        )
-      : [];
-    if (!voice || !chunks.length) {
-      runIndex(idx + 1);
-      return;
+    voices = synth.getVoices();
+    if (keepAlive === null) {
+      keepAlive = window.setInterval(() => {
+        if (!isCurrent()) {
+          if (keepAlive !== null) {
+            window.clearInterval(keepAlive);
+            keepAlive = null;
+          }
+          return;
+        }
+        if (synth.paused) synth.resume();
+      }, 4000);
     }
-    speakChunks(chunks, voice, isCurrent, {
-      onStart: item.onStart,
-      onError: idx === 0 ? onFirstError : undefined,
-      onDone: () => {
-        item.onEnd?.();
-        // A human beat before the other person answers (longer when switching speaker)
-        const next = items[idx + 1];
-        const gap = next && next.role !== item.role ? 520 + Math.random() * 260 : 260;
-        setTimeout(() => runIndex(idx + 1), gap);
-      },
-    });
-  };
 
-  const begin = () => window.setTimeout(() => runIndex(0), 80);
-  if (voicesPending) {
-    // Voices load asynchronously (Edge's neural voices often arrive late).
-    let started = false;
-    const onVoices = () => {
-      if (started) return;
-      started = true;
-      synth.removeEventListener?.('voiceschanged', onVoices);
-      voices = synth.getVoices();
-      if (!voices.length) {
-        onFirstError?.();
+    const runIndex = (idx: number) => {
+      if (!isCurrent()) {
         finish();
         return;
       }
-      begin();
+      if (idx >= items.length) {
+        finish();
+        return;
+      }
+      const item = items[idx];
+      const voice = pickBestVoice(voices, item.lang, item.role, item.sex);
+      const single = item.lang === 'vi' && onlyOneVietnameseVoice(voices);
+      const chunks = planProsody(
+        item.text.slice(0, 1200),
+        item.lang,
+        item.role,
+        item.rate ?? baseRate,
+        item.emotion ?? (item.role === 'doctor' ? 'warm' : 'neutral'),
+        Boolean(voice && isNaturalVoice(voice)),
+        single
+      );
+      if (!chunks.length) {
+        runIndex(idx + 1);
+        return;
+      }
+      speakChunks(chunks, voice, item.lang, isCurrent, {
+        onStart: item.onStart,
+        onError: () => {
+          if (!isCurrent()) return;
+          if (allowCloudFallback && canUseCloudTts()) {
+            nativeNeuralDegraded = true;
+            if (keepAlive !== null) {
+              window.clearInterval(keepAlive);
+              keepAlive = null;
+            }
+            playCloudItems(items, idx, baseRate, isCurrent, {
+              onDone: finish,
+              onFallbackToNative: () => {
+                onFirstError?.();
+                finish();
+              },
+              onHardError: () => {
+                onFirstError?.();
+                finish();
+              },
+            });
+            return;
+          }
+          if (idx === startIdx) onFirstError?.();
+          finish();
+        },
+        onDone: () => {
+          item.onEnd?.();
+          const next = items[idx + 1];
+          const gap = next && next.role !== item.role ? 480 + Math.random() * 220 : 240;
+          window.setTimeout(() => runIndex(idx + 1), gap);
+        },
+      });
     };
-    synth.addEventListener?.('voiceschanged', onVoices);
-    window.setTimeout(onVoices, 1500);
+
+    if (wasSpeakingNative && startIdx === 0) {
+      window.setTimeout(() => runIndex(startIdx), 60);
+    } else {
+      // Speak synchronously to preserve browser user-activation gesture on HTTPS
+      runIndex(startIdx);
+    }
+  };
+
+  // Prefer Microsoft Edge's built-in Neural voices (HoaiMy / NamMinh) when available & healthy.
+  const preferEdgeNeural =
+    Boolean(synth) &&
+    !nativeNeuralDegraded &&
+    isEdgeNeuralVoice(firstVoice) &&
+    items.every((it) => Boolean(pickBestVoice(voices, it.lang, it.role, it.sex)));
+
+  if (preferEdgeNeural && firstVoice) {
+    startNativeFrom(0, cloudReady);
     return {
       ok: true,
-      messageVi: '🔊 Đang tải giọng đọc…',
-      messageEn: '🔊 Loading voices…',
+      voiceName: `${firstVoice.name} (${firstVoice.lang})`,
+      messageVi: `🔊 ${firstVoice.name} · giọng tự nhiên`,
+      messageEn: `🔊 ${firstVoice.name} · natural voice`,
     };
   }
-  begin();
-  const natural = firstVoice ? isNaturalVoice(firstVoice) : false;
-  return {
-    ok: Boolean(firstVoice),
-    voiceName: firstVoice ? `${firstVoice.name} (${firstVoice.lang})` : undefined,
-    messageVi: firstVoice
-      ? `🔊 ${firstVoice.name}${natural ? ' · giọng tự nhiên' : ''}`
-      : 'Chưa có giọng đọc phù hợp trên trình duyệt.',
-    messageEn: firstVoice
-      ? `🔊 ${firstVoice.name}${natural ? ' · natural voice' : ''}`
-      : 'No matching speech voice available.',
-  };
+
+  // Primary cross-browser engine on Vercel: /api/tts audio/mpeg through persistent unlocked <audio>
+  if (cloudReady) {
+    const started = playCloudItems(items, 0, baseRate, isCurrent, {
+      onDone: finish,
+      onFallbackToNative: (failedIdx) => {
+        if (synth) {
+          startNativeFrom(failedIdx, false);
+        } else {
+          onFirstError?.();
+          finish();
+        }
+      },
+      onHardError: () => {
+        onFirstError?.();
+        finish();
+      },
+    });
+    if (started) {
+      return {
+        ok: true,
+        voiceName: items[0].lang === 'vi' ? 'MediBridge Cloud VI' : 'MediBridge Cloud EN',
+        messageVi:
+          items[0].lang === 'vi'
+            ? '🔊 Giọng đọc tiếng Việt (MediBridge Audio)'
+            : '🔊 Giọng đọc tiếng Anh (MediBridge Audio)',
+        messageEn:
+          items[0].lang === 'vi'
+            ? '🔊 Vietnamese Audio (MediBridge TTS)'
+            : '🔊 English Audio (MediBridge TTS)',
+      };
+    }
+  }
+
+  // Offline / fallback path: native browser Web Speech
+  if (synth) {
+    if (voices.length === 0) {
+      let resolved = false;
+      const onVoices = () => {
+        if (resolved || !isCurrent()) return;
+        resolved = true;
+        synth.removeEventListener?.('voiceschanged', onVoices);
+        startNativeFrom(0, false);
+      };
+      synth.addEventListener?.('voiceschanged', onVoices);
+      window.setTimeout(onVoices, 900);
+      return {
+        ok: true,
+        messageVi: '🔊 Đang tải giọng đọc thiết bị…',
+        messageEn: '🔊 Loading device voice…',
+      };
+    }
+    startNativeFrom(0, false);
+    const natural = firstVoice ? isNaturalVoice(firstVoice) : false;
+    return {
+      ok: true,
+      voiceName: firstVoice ? `${firstVoice.name} (${firstVoice.lang})` : items[0].lang,
+      messageVi: firstVoice
+        ? `🔊 ${firstVoice.name}${natural ? ' · giọng tự nhiên' : ''}`
+        : '🔊 Giọng đọc mặc định của thiết bị',
+      messageEn: firstVoice
+        ? `🔊 ${firstVoice.name}${natural ? ' · natural voice' : ''}`
+        : '🔊 Device default speech voice',
+    };
+  }
+
+  onFirstError?.();
+  finish();
+  return unavailableMessage(items[0].lang);
 }
 
 export function stopSpeaking(): void {
   activeQueueToken += 1;
   liveUtterances.clear();
+  stopSharedAudio();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
