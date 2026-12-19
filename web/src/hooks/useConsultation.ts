@@ -56,19 +56,21 @@ export interface EncounterSnapshot {
 }
 
 const LONG_ANSWER = new Set(['chief', 'location', 'onset']);
+/** Only basic personal-info questions auto-open the mic; clinical & 3D steps let the user tap or press 🎙 when needed. */
+const AUTO_LISTEN_KINDS = new Set<QuestionSpec['kind']>(['name', 'age', 'sex']);
 
 const TXT = {
   greeting: {
-    vi: 'Xin chào, tôi là bác sĩ phụ trách khám cho mình hôm nay. Trước khi khám, tôi xin phép hỏi một vài thông tin cá nhân, và buổi khám sẽ được ghi âm để làm hồ sơ ạ.',
-    en: "Hello, I'm the doctor looking after you today. Before we start, I'd like to ask a few details about you. This visit is being recorded for your medical record.",
+    vi: 'Xin chào, tôi là bác sĩ phụ trách khám cho mình hôm nay. Trước tiên tôi xin hỏi vài thông tin cơ bản, sau đó mình chỉ cần chạm vào hình 3D để chỉ chỗ đau, hoặc bấm micro nếu muốn nói thêm ạ.',
+    en: "Hello, I'm the doctor looking after you today. First I'll ask a few basic details, then you can simply tap the 3D body to show where it hurts, or press the mic anytime you want to speak.",
   },
   acks: {
     vi: ['Dạ, {t} hiểu rồi ạ.', 'Vâng ạ.', 'Dạ, {t} cảm ơn {x}.', '{T} ghi nhận rồi ạ.', 'Dạ.'],
     en: ['I see.', 'Thank you.', 'Okay, got it.', 'Alright.', 'Thanks for telling me.'],
   },
   afterInfo: {
-    vi: 'Dạ, {t} cảm ơn {x}. Bây giờ mình nói về triệu chứng nhé.',
-    en: "Thank you. Now let's talk about what's bothering you.",
+    vi: 'Dạ, {t} cảm ơn {x}. Bây giờ {x} có thể chạm vào chỗ đau trên hình 3D, hoặc bấm micro để kể triệu chứng nhé.',
+    en: "Thank you. Now you can tap where it hurts on the 3D body, or press the mic to tell me your symptoms.",
   },
   retry: {
     vi: 'Xin lỗi {x}, {t} chưa nghe rõ, {x} nói to hơn một chút giúp {t} nhé.',
@@ -296,11 +298,8 @@ export function useConsultation(
           if (text.trim()) {
             retryRef.current = 0;
             submit(text.trim());
-          } else if (retryRef.current < 1 && handsFreeRef.current) {
-            retryRef.current += 1;
-            setPhaseBoth('asking');
-            speakDoctor(say('retry'), () => window.setTimeout(listen, 480));
           } else {
+            // Never nag the user to speak — simply return to ready state so they can tap 3D, tap quick options, type, or press 🎙 when needed.
             retryRef.current = 0;
             setPhaseBoth('awaiting');
           }
@@ -330,8 +329,14 @@ export function useConsultation(
     if (next.kind === 'location' && stRef.current.regions.length) pointTo(stRef.current.regions, 'patient');
     speakDoctor(prefix ? `${prefix} ${main}` : main, () => {
       if (phaseRef.current !== 'asking') return;
-      if (handsFreeRef.current) window.setTimeout(listen, 480);
-      else setPhaseBoth('awaiting');
+      // Only auto-open the mic for basic personal-info questions (name/age/sex).
+      // For clinical symptoms, 3D pointing, pain score & follow-ups, wait quietly so the user
+      // can tap the 3D body / quick answers without being forced to speak, and tap 🎙 only when needed.
+      if (handsFreeRef.current && AUTO_LISTEN_KINDS.has(next.kind)) {
+        window.setTimeout(listen, 480);
+      } else {
+        setPhaseBoth('awaiting');
+      }
     });
   }
 
@@ -357,8 +362,10 @@ export function useConsultation(
   }
 
   function siteAck(ids: string[]) {
-    if (langRef.current === 'en') return `Okay, pain in your ${ids.slice(0, 2).map((r) => REGION_MAP[r]?.en.toLowerCase()).join(' and ')}.`;
-    return `Dạ, đau ở ${ids.slice(0, 2).map((r) => REGION_MAP[r]?.vi.toLocaleLowerCase('vi')).join(' và ')} ạ.`;
+    if (langRef.current === 'en') {
+      return `Got it — you have pain or discomfort in your ${ids.slice(0, 2).map((r) => REGION_MAP[r]?.en.toLowerCase()).join(' and ')}.`;
+    }
+    return `Dạ, tôi đã hiểu mình đang đau, không khỏe ở vùng ${ids.slice(0, 2).map((r) => REGION_MAP[r]?.vi.toLocaleLowerCase('vi')).join(' và ')} ạ.`;
   }
 
   function submit(answer: string) {
@@ -382,7 +389,8 @@ export function useConsultation(
     proceed(state, prefix);
   }
 
-  /** The patient points at a region (3D body, 2D map or region name). */
+  /** The patient points at a region (3D body, 2D map or region name).
+   *  Automatically understood as pain/discomfort at that site — no speaking required! */
   function pointOnBody(regionId: string) {
     const reg = REGION_MAP[regionId];
     if (!reg) return;
@@ -390,16 +398,51 @@ export function useConsultation(
     const removed = !next.regions.includes(reg.id);
     const cur = qRef.current;
     const ph = phaseRef.current;
-    const answering = !removed && cur && (cur.kind === 'location' || cur.kind === 'chief') && (ph === 'listening' || ph === 'awaiting' || ph === 'asking');
-    if (answering && cur) next = { ...next, asked: next.asked.includes(cur.key) ? next.asked : [...next.asked, cur.key] };
+    const answeringComplaintOrLocation =
+      !removed &&
+      cur &&
+      (cur.kind === 'location' || cur.kind === 'chief') &&
+      (ph === 'listening' || ph === 'awaiting' || ph === 'asking');
+
+    if (!removed) {
+      // Automatically record this 3D tap as pain/discomfort so the system understands without speech
+      if (!next.chiefText) {
+        next = {
+          ...next,
+          chiefText:
+            langRef.current === 'en'
+              ? `Pain / discomfort in ${reg.en.toLowerCase()}`
+              : `Đau / không khỏe ở vùng ${reg.vi.toLocaleLowerCase('vi')}`,
+        };
+      }
+      if (answeringComplaintOrLocation && cur) {
+        const askedSet = new Set(next.asked);
+        askedSet.add(cur.key);
+        // If user tapped the 3D body directly during complaint ("chief"), also satisfy "location"
+        // so the doctor does NOT ask them to confirm the location again!
+        if (cur.kind === 'chief') askedSet.add('location');
+        next = { ...next, asked: Array.from(askedSet) };
+      }
+    }
+
     stRef.current = next;
     setSt(next);
     if (ph !== 'idle') {
       const en = uiLang === 'en';
-      push('patient', `👆 ${en ? (removed ? 'Unselected' : 'Pointed on the body') : removed ? 'Bỏ chọn' : 'Chỉ trên hình cơ thể'}: ${en ? reg.en : reg.vi}`);
+      push(
+        'patient',
+        removed
+          ? `👆 ${en ? 'Unselected' : 'Bỏ chọn'}: ${en ? reg.en : reg.vi}`
+          : `👆 ${en ? 'Pain / discomfort at' : 'Đau / không khỏe ở'}: ${en ? reg.en : reg.vi}`,
+        removed
+          ? undefined
+          : en
+            ? 'Understood from 3D body tap (no speech needed)'
+            : 'Tự hiểu từ chạm 3D (không cần nói)'
+      );
     }
     if (!removed) pointTo([reg.id], 'patient');
-    if (answering) {
+    if (answeringComplaintOrLocation) {
       cancelListening();
       stopSpeaking();
       setPhaseBoth('thinking');

@@ -284,4 +284,5 @@
 .enc-point-hint { color: #8a3410 !important; font-weight: 700; }
 .enc-start ol { margin: 0; padding-left: 20px; text-align: left; line-height: 1.6; }
 .enc-start .cons-lang { margin: 6px 0; }
-.enc-body3d[data-step='point'] { border-color: #f08a4b; box-shadow: 0 0 0 3px rgba(240, 138, 75, 0.25); }
+.enc-body3d[data-step='point'],
+.enc-body3d[data-step='complaint'] { border-color: #f08a4b; box-shadow: 0 0 0 3px rgba(240, 138, 75, 0.25); }

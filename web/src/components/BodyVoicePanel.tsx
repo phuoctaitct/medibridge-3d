@@ -11,6 +11,7 @@ import { formatClock } from '../services/recorder';
 import type { Consultation } from '../hooks/useConsultation';
 import { StepBar } from './EncounterPanel';
 import { PatientLangPicker } from './ConsultConsent';
+import { QuickConsultChips } from './QuickConsultChips';
 import './bodyvoice.css';
 
 /** Free voice note (kept for the report's appendix format). */
@@ -105,11 +106,9 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
           {phase === 'idle' ? (
             <div className="bvp-intro">
               <ol className="bvp-flow">
-                <li>👋 {vi ? 'Bác sĩ chào hỏi' : 'Doctor greets'}</li>
-                <li>🪪 {vi ? 'Hỏi họ tên, tuổi, giới' : 'Name, age, sex'}</li>
-                <li>🗣 {vi ? 'Người bệnh kể triệu chứng' : 'Patient describes'}</li>
-                <li>👆 {vi ? 'Chỉ chỗ đau trên hình 3D' : 'Points on the 3D body'}</li>
-                <li>🩺 {vi ? 'Bác sĩ hỏi tiếp' : 'Follow-up questions'}</li>
+                <li>🗣 {vi ? 'Nói nhanh thông tin cơ bản (tên, tuổi, giới)' : 'Basic details (name, age, sex)'}</li>
+                <li>👆 {vi ? 'Chạm vào ảnh 3D để chỉ chỗ đau — không cần phải nói' : 'Tap the 3D body where it hurts — no speaking needed'}</li>
+                <li>🎙 {vi ? 'Chạm trả lời nhanh hoặc bấm ghi âm khi cần nói thêm' : 'Tap quick answers or press mic anytime you want to speak'}</li>
               </ol>
               <PatientLangPicker c={c} lang={lang} />
               {!c.sttOk && (
@@ -123,10 +122,12 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
             <div className="bvp-consult">
               <StepBar step={c.step} lang={lang} />
               <div className="bvp-status-row">
-                <strong className={c.running ? 'rec' : ''}>
-                  {c.running ? (c.recordAudio ? '● REC' : '🎙 LIVE') : '■'} {formatClock(elapsed)}
+                <strong className={phase === 'listening' ? 'rec' : c.running ? 'live-calm' : ''}>
+                  {phase === 'listening' ? '● ĐANG GHI ÂM' : c.running ? '🩺 ĐANG KHÁM' : '■'} {formatClock(elapsed)}
                 </strong>
-                <span className={`bvp-meter ${phase === 'listening' && !c.recordAudio ? 'pulsing' : ''}`} ref={meterRef} aria-hidden="true" />
+                {phase === 'listening' && (
+                  <span className={`bvp-meter ${!c.recordAudio ? 'pulsing' : ''}`} ref={meterRef} aria-hidden="true" />
+                )}
                 <span className="bvp-lang">{en ? 'EN' : 'VI'}</span>
                 {(d.name || d.age !== null || d.sex) && (
                   <span className="bvp-who">
@@ -157,8 +158,13 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
                 <div className="bvp-q" data-step={c.step}>
                   <p>{en ? q.en : q.vi}</p>
                   <small>{en ? q.vi : q.en}</small>
-                  {c.step === 'point' && (
-                    <p className="bvp-point">👆 {vi ? 'Mời người bệnh CHẠM vào hình cơ thể 3D (hoặc tên vùng) để chỉ chỗ đau.' : 'Ask the patient to TAP the 3D body to show the pain.'}</p>
+                  {(c.step === 'point' || c.step === 'complaint') && (
+                    <p className="bvp-point">
+                      👆{' '}
+                      {vi
+                        ? 'Chỉ cần CHẠM vào chỗ đau trên hình 3D — hệ thống sẽ tự hiểu, không bắt buộc phải nói.'
+                        : 'Simply TAP where it hurts on the 3D body — no need to speak unless you want to.'}
+                    </p>
                   )}
                 </div>
               )}
@@ -167,28 +173,30 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
                 <div className="bvp-listen" data-heard={c.heard}>
                   <span className="bvp-listen-status">
                     <i className="bvp-listen-dot" aria-hidden="true" />
-                    <span>{c.heard ? (vi ? 'Đang nghe rõ… nói hết câu rồi bấm Xong' : 'Hearing you clearly…') : vi ? `Đang nghe (${en ? 'EN' : 'VI'}) — nói rõ gần micro…` : `Listening (${en ? 'EN' : 'VI'})…`}</span>
+                    <span>{c.heard ? (vi ? 'Đang nghe rõ… nói hết câu rồi bấm Xong' : 'Hearing you clearly…') : vi ? `Đang ghi âm (${en ? 'EN' : 'VI'}) — nói rõ gần micro…` : `Listening (${en ? 'EN' : 'VI'})…`}</span>
                   </span>
                   <button type="button" className="primary-btn inline-btn bvp-done-btn" data-testid="bvp-stop" onClick={c.finishTurn}>
                     {vi ? 'Nói xong ✓' : 'Done ✓'}
                   </button>
                 </div>
               )}
-              {phase === 'awaiting' && c.sttOk && (
-                <button type="button" className="bvp-retry-mic" onClick={c.listen}>
-                  🎙 {vi ? 'Bấm để nói câu trả lời' : 'Tap to speak your answer'}
-                </button>
-              )}
               {phase === 'greeting' && <p className="bvp-hint">👋 {vi ? 'Bác sĩ đang chào hỏi người bệnh…' : 'The doctor is greeting the patient…'}</p>}
 
               {c.running && phase !== 'greeting' && (
                 <>
-                  {q?.kind === 'yesno' && (
-                    <div className="enc-yn">
-                      <button type="button" onClick={() => c.submit(en ? 'Yes' : 'Dạ có')}>{vi ? 'Có' : 'Yes'}</button>
-                      <button type="button" onClick={() => c.submit(en ? 'No' : 'Dạ không')}>{vi ? 'Không' : 'No'}</button>
-                      <button type="button" onClick={() => c.submit(en ? "I don't know" : 'Không rõ')}>{vi ? 'Không rõ' : 'Unsure'}</button>
-                    </div>
+                  {q && (
+                    <QuickConsultChips
+                      q={q}
+                      lang={lang}
+                      patientLang={c.patientLang}
+                      hasRegions={st.regions.length > 0}
+                      onAnswer={(ans) => c.submit(ans)}
+                    />
+                  )}
+                  {phase === 'awaiting' && c.sttOk && (
+                    <button type="button" className="bvp-retry-mic" data-testid="bvp-speak-ondemand" onClick={c.listen}>
+                      🎙 {vi ? 'Bấm ghi âm khi cần nói thêm' : 'Tap to speak (optional)'}
+                    </button>
                   )}
                   <form
                     className="enc-input bvp-input"
@@ -209,7 +217,7 @@ export function BodyVoicePanel({ lang, c, selectedRegionIds, onToggleRegion, onF
                     >
                       🎙
                     </button>
-                    <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={600} placeholder={vi ? 'Hoặc gõ câu trả lời (Việt/Anh)…' : 'Or type the answer…'} aria-label={vi ? 'Câu trả lời' : 'Answer'} />
+                    <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={600} placeholder={vi ? 'Hoặc gõ câu trả lời…' : 'Or type the answer…'} aria-label={vi ? 'Câu trả lời' : 'Answer'} />
                     <button type="submit" className="primary-btn" disabled={!draft.trim()}>{vi ? 'Gửi' : 'Send'}</button>
                   </form>
                 </>

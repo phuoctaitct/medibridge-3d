@@ -48,9 +48,9 @@ export function ConsultConsent({ c, lang }: { c: Consultation; lang: Language })
           <PatientLangPicker c={c} lang={lang} />
 
           <ol className="cons-steps">
-            <li>{vi ? 'Bác sĩ chào hỏi, hỏi họ tên, tuổi, giới tính.' : 'Doctor greets & asks name, age, sex.'}</li>
-            <li>{vi ? 'Người bệnh kể triệu chứng & chạm hình 3D chỉ chỗ đau.' : 'Patient describes symptoms & taps the 3D body.'}</li>
-            <li>{vi ? 'Bác sĩ hỏi tiếp câu phù hợp nhất, rồi kết thúc.' : 'Doctor asks tailored follow-ups, then closes.'}</li>
+            <li>{vi ? 'Nói hoặc nhập thông tin cơ bản (họ tên, tuổi, giới tính).' : 'Say or enter basic details (name, age, sex).'}</li>
+            <li>{vi ? 'Khi hỏi bệnh, chỉ cần chạm vào hình 3D để chỉ chỗ đau — không bắt buộc phải nói.' : 'Simply tap the 3D body where it hurts — no speaking required.'}</li>
+            <li>{vi ? 'Chạm câu trả lời nhanh, hoặc bấm 🎙 ghi âm khi cần mô tả thêm.' : 'Tap quick answers, or press 🎙 whenever you want to speak more.'}</li>
           </ol>
 
           <ul className="cons-privacy-list">

@@ -8,6 +8,7 @@ import { FEATURE_IDS, FEATURES, findingsFromSession, presentingNarrative, rankDi
 import { downloadBlob, safeFileStem } from '../utils/encounterReport';
 import type { Consultation, ConsultStep, Phase } from '../hooks/useConsultation';
 import { PatientLangPicker, SILENCE_OPTIONS } from './ConsultConsent';
+import { QuickConsultChips } from './QuickConsultChips';
 import './encounter.css';
 
 export type { EncounterSnapshot } from '../hooks/useConsultation';
@@ -16,9 +17,9 @@ const PHASE_LABEL: Record<Phase, [string, string]> = {
   idle: ['Sẵn sàng', 'Ready'],
   greeting: ['Bác sĩ đang chào hỏi…', 'Doctor greeting…'],
   asking: ['Bác sĩ đang hỏi…', 'Asking…'],
-  listening: ['Đang nghe người bệnh…', 'Listening…'],
+  listening: ['Đang ghi âm…', 'Listening…'],
   thinking: ['AI đang phân tích…', 'Analysing…'],
-  awaiting: ['Chờ câu trả lời', 'Waiting for answer'],
+  awaiting: ['Chạm 3D / chọn nhanh', 'Tap 3D or speak'],
   paused: ['Tạm dừng', 'Paused'],
   done: ['Đã kết thúc', 'Finished'],
 };
@@ -194,12 +195,18 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
         <div className="enc-status" data-phase={phase}>
           <span className="enc-dot" />
           <strong>{PHASE_LABEL[phase][vi ? 0 : 1]}</strong>
-          {(running || phase === 'done') && <span className="enc-clock">{running && c.recordAudio ? '● REC ' : ''}{formatClock(elapsed)}</span>}
-          <div className="enc-meter" ref={meterRef} aria-hidden="true">
-            {Array.from({ length: 12 }, (_, i) => (
-              <i key={i} style={{ ['--i' as string]: i } as unknown as CSSProperties} />
-            ))}
-          </div>
+          {(running || phase === 'done') && (
+            <span className="enc-clock">
+              {phase === 'listening' ? '● MIC ' : ''}{formatClock(elapsed)}
+            </span>
+          )}
+          {phase === 'listening' && (
+            <div className="enc-meter" ref={meterRef} aria-hidden="true">
+              {Array.from({ length: 12 }, (_, i) => (
+                <i key={i} style={{ ['--i' as string]: i } as unknown as CSSProperties} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -270,7 +277,14 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
                     <span className="enc-q-label">{vi ? 'Câu hỏi hiện tại' : 'Current question'}{en ? ' · EN' : ''}</span>
                     <p>{en ? q.en : q.vi}</p>
                     <p className="enc-q-en">{en ? q.vi : q.en}</p>
-                    {c.step === 'point' && <small className="enc-point-hint">👆 {vi ? 'Mời người bệnh chạm vào hình cơ thể 3D bên cạnh để chỉ chỗ đau.' : 'Ask the patient to tap the 3D body.'}</small>}
+                    {(c.step === 'point' || c.step === 'complaint') && (
+                      <small className="enc-point-hint">
+                        👆{' '}
+                        {vi
+                          ? 'Chỉ cần chạm vào chỗ đau trên hình cơ thể 3D — hệ thống tự hiểu, không cần phải nói.'
+                          : 'Simply tap where it hurts on the 3D body — no speaking needed unless you want to.'}
+                      </small>
+                    )}
                     {q.whyVi && <small>💡 {vi ? q.whyVi : q.whyEn}</small>}
                   </div>
                   <div className="enc-q-actions">
@@ -294,20 +308,21 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
                 </div>
               )}
 
-              {phase === 'awaiting' && c.sttOk && (
-                <button type="button" className="bvp-retry-mic" onClick={c.listen}>
-                  🎙 {vi ? 'Chưa nghe rõ — Bấm để nói lại' : 'Tap to speak again'}
-                </button>
-              )}
-
               {running && phase !== 'greeting' && (
                 <div className="enc-answer">
-                  {q?.kind === 'yesno' && (
-                    <div className="enc-yn">
-                      <button type="button" onClick={() => c.submit(en ? 'Yes' : 'Dạ có')}>{vi ? 'Có' : 'Yes'}</button>
-                      <button type="button" onClick={() => c.submit(en ? 'No' : 'Dạ không')}>{vi ? 'Không' : 'No'}</button>
-                      <button type="button" onClick={() => c.submit(en ? "I don't know" : 'Không rõ')}>{vi ? 'Không rõ' : 'Unsure'}</button>
-                    </div>
+                  {q && (
+                    <QuickConsultChips
+                      q={q}
+                      lang={lang}
+                      patientLang={c.patientLang}
+                      hasRegions={st.regions.length > 0}
+                      onAnswer={(ans) => c.submit(ans)}
+                    />
+                  )}
+                  {phase === 'awaiting' && c.sttOk && (
+                    <button type="button" className="bvp-retry-mic" onClick={c.listen}>
+                      🎙 {vi ? 'Bấm ghi âm khi cần nói thêm' : 'Tap to speak (optional)'}
+                    </button>
                   )}
                   <form
                     className="enc-input"
@@ -332,7 +347,7 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       maxLength={600}
-                      placeholder={vi ? 'Hoặc gõ câu trả lời của người bệnh (Việt/Anh)…' : "Or type the patient's answer…"}
+                      placeholder={vi ? 'Hoặc gõ câu trả lời (Việt/Anh)…' : "Or type the patient's answer…"}
                       aria-label={vi ? 'Câu trả lời' : 'Answer'}
                     />
                     <button type="submit" className="primary-btn" disabled={!draft.trim()}>
@@ -358,7 +373,7 @@ export function EncounterPanel({ c, session, lang, visible = true, onOpenReport 
                       <div className="enc-settings-grid">
                         <label className="enc-toggle">
                           <input type="checkbox" checked={c.handsFree} onChange={(e) => c.setHandsFree(e.target.checked)} />
-                          <span>{vi ? 'Rảnh tay (tự nghe sau khi hỏi)' : 'Hands-free'}</span>
+                          <span>{vi ? 'Tự bật micro khi hỏi thông tin cơ bản (tên, tuổi, giới)' : 'Auto-mic for basic details (name/age/sex)'}</span>
                         </label>
                         <label className="enc-toggle">
                           <span>{vi ? 'Tốc độ đọc' : 'Rate'}</span>
